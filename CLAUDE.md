@@ -161,13 +161,13 @@ npx supabase functions deploy <nombre> --project-ref rshrbxqflzyqkmaywcwv --no-v
 Hay que entrar con la **cuenta de trabajo** (`alberto@energygravitas.com`): con
 la personal el CLI no lista el proyecto y parece un problema de permisos.
 
-`--no-verify-jwt` es obligatorio en `marcar`, `estado`, `registrar` y
-`planificacion`: son públicas a propósito. Sin esa bandera el despliegue las
+`--no-verify-jwt` es obligatorio en `marcar`, `estado`, `registrar`, `planificacion` y
+`vacaciones`: son públicas a propósito. Sin esa bandera el despliegue las
 deja pidiendo JWT y el kiosko deja de funcionar.
 
 No hace falta Docker (avisa que no está corriendo y sube igual). El CLI sube
 todos los archivos que la función importa: `registrar` sube `index.ts` y
-`mapa.ts`, y no sube la prueba `.mjs` porque nadie la importa.
+`mapa.ts`, `vacaciones` sube `index.ts` y `reglas.ts`, y no sube la prueba `.mjs` porque nadie la importa.
 
 El CLI deja un `supabase/.temp/` con datos del proyecto. Está en `.gitignore`:
 no es secreto, pero no tiene por qué versionarse.

@@ -184,10 +184,6 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "Código no reconocido" }, 401);
   }
 
-  // El codigo era bueno: se limpia el contador, igual que en `marcar`. Toda la
-  // planta sale por una sola IP.
-  await db.from("intentos_fallidos").delete().eq("ip", ip);
-
   // Lo que el trabajador ya tiene pedido o aprobado. Solo importa lo del
   // periodo actual en adelante: una solicitud nueva nunca toca uno anterior.
   const { data: previas, error: errPrevias } = await db
@@ -232,6 +228,12 @@ Deno.serve(async (req: Request) => {
     .single();
 
   if (error) return json({ ok: false, error: "No se pudo guardar la solicitud" }, 500);
+
+  // Se limpia el contador recien con la solicitud guardada, no al reconocer el
+  // codigo: si no, un codigo propio + una solicitud invalida lo pondria en cero
+  // gratis y se podrian seguir probando codigos ajenos. Toda la planta sale por
+  // una sola IP, por eso se limpia.
+  await db.from("intentos_fallidos").delete().eq("ip", ip);
 
   return json({
     ok: true,
