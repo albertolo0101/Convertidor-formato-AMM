@@ -1,7 +1,7 @@
 // Gravitas Mantenimiento — Edge Function `registrar`
 //
 // Puerta de escritura del kiosko para los modulos que NO son asistencia:
-// solicitudes de insumos, registro de actividad y visitas.
+// solicitudes de insumos, registro de actividad, visitas e incidencias.
 //
 // Una sola funcion para los tres porque comparten CORS, validacion y forma de
 // respuesta; separarlas seria triplicar el mismo andamiaje.
@@ -12,7 +12,7 @@
 // puede enviar cualquiera en internet, asi que la validacion es la unica
 // defensa: se rechaza lo malformado y se recorta lo excesivo.
 //
-// POST { tipo: "insumos" | "actividad" | "visita", ... }
+// POST { tipo: "insumos" | "actividad" | "visita" | "incidencia", ... }
 //  -> 200 { ok: true, id }
 //  -> 400 { ok: false, error }
 
@@ -54,6 +54,16 @@ function cabecerasCors(origen: string | null): Record<string, string> {
 
 function texto(v: unknown, max = MAX_TEXTO): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+const MAX_DIAS_INCIDENCIA = 366;
+
+/** 'YYYY-MM-DD' que exista de verdad (rechaza 2026-02-30). */
+function esFecha(f: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return false;
+  const [a, m, d] = f.split("-").map(Number);
+  const dt = new Date(Date.UTC(a, m - 1, d));
+  return dt.getUTCFullYear() === a && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 Deno.serve(async (req: Request) => {
@@ -194,6 +204,47 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (error) return json({ ok: false, error: "No se pudo registrar la visita" }, 500);
+    return json({ ok: true, id: data.id });
+  }
+
+  // ------------------------------------------------------------ incidencias
+  // Como insumos: anonima, sin codigo. Las fechas son cuando ocurrio (o va a
+  // ocurrir) la incidencia, no cuando se reporto — eso ya lo dice creado_en.
+  if (tipo === "incidencia") {
+    const detalles = texto(body.detalles, MAX_NOTAS);
+    if (!detalles) {
+      return json({ ok: false, error: "Escribí los detalles de la incidencia" }, 400);
+    }
+
+    const desde = texto(body.fecha_desde, 10);
+    const hasta = texto(body.fecha_hasta, 10) || null;
+    if (!esFecha(desde)) return json({ ok: false, error: "Falta la fecha de la incidencia" }, 400);
+    if (hasta !== null && !esFecha(hasta)) {
+      return json({ ok: false, error: "La fecha final no es válida" }, 400);
+    }
+    if (hasta !== null && hasta < desde) {
+      return json({ ok: false, error: "La fecha final es anterior a la inicial" }, 400);
+    }
+    // Un año para cada lado: el endpoint es publico y no tiene por que aceptar
+    // fechas absurdas.
+    const hoy = Date.now();
+    const lejos = (f: string) => Math.abs(Date.parse(f + "T12:00:00Z") - hoy) > MAX_DIAS_INCIDENCIA * 86400_000;
+    if (lejos(desde) || (hasta !== null && lejos(hasta))) {
+      return json({ ok: false, error: "La fecha está fuera de rango" }, 400);
+    }
+
+    const { data, error } = await db
+      .from("incidencias")
+      .insert({
+        fecha_desde: desde,
+        // Un solo dia se guarda sin fecha final: "del 3 al 3" no dice nada mas.
+        fecha_hasta: hasta === desde ? null : hasta,
+        detalles,
+      })
+      .select("id")
+      .single();
+
+    if (error) return json({ ok: false, error: "No se pudo guardar la incidencia" }, 500);
     return json({ ok: true, id: data.id });
   }
 

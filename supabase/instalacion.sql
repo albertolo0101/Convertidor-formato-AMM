@@ -313,11 +313,153 @@ revoke all on public.visitas             from anon;
 
 
 -- ============================================================================
+-- VACACIONES, FERIADOS E INCIDENCIAS (nov 2026)
+-- ============================================================================
+
+
+-- ----------------------------------------------------------------------------
+-- Feriados y asuetos — los edita el administrador desde el panel.
+--
+-- medio_dia: 24 y 31 de diciembre. Ese dia se trabaja la mañana, asi que
+-- pedirlo de vacaciones cuesta medio dia.
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.feriados (
+  fecha           date primary key,
+  nombre          text not null check (btrim(nombre) <> ''),
+  medio_dia       boolean not null default false,
+  actualizado_en  timestamptz not null default now(),
+  actualizado_por text
+);
+
+
+-- ----------------------------------------------------------------------------
+-- Solicitudes de vacaciones
+--
+-- A diferencia de insumos/actividad/visitas, aca trabajador_id es OBLIGATORIO:
+-- el trabajador confirma con su codigo, y una vacacion sin dueño no existe.
+--
+-- 15 dias habiles por periodo; el periodo arranca el 2 de octubre. Esas reglas
+-- las aplica la Edge Function 'vacaciones' (reglas.ts), que es la unica via de
+-- escritura del kiosko. 'total' es lo que se descuenta del saldo, con medio
+-- dia por cada feriado de medio dia.
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.solicitudes_vacaciones (
+  id            uuid primary key default gen_random_uuid(),
+  creado_en     timestamptz not null default now(),
+  trabajador_id uuid not null references public.trabajadores(id) on delete restrict,
+  dias          date[] not null,
+  total         numeric(4,1) not null check (total > 0),
+  notas         text,
+  -- pendiente -> aprobada | rechazada. Una aprobada que al final no se tomo se
+  -- 'anula': devuelve los dias al saldo y queda el rastro de quien y por que.
+  estado        text not null default 'pendiente'
+                  check (estado in ('pendiente','aprobada','rechazada','anulada')),
+  -- Quien aprobo o rechazo. La anulacion va aparte para no pisar quien la
+  -- habia aprobado.
+  resuelto_en   timestamptz,
+  resuelto_por  text,
+  anulada_en    timestamptz,
+  anulada_por   text,
+  motivo        text,
+  constraint dias_no_vacio check (coalesce(array_length(dias, 1), 0) between 1 and 60)
+);
+
+create index if not exists solicitudes_vacaciones_estado_idx
+  on public.solicitudes_vacaciones (estado, creado_en desc);
+create index if not exists solicitudes_vacaciones_trabajador_idx
+  on public.solicitudes_vacaciones (trabajador_id, estado);
+
+
+-- ----------------------------------------------------------------------------
+-- Incidencias — como insumos: anonimas, con estado pendiente/atendida.
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.incidencias (
+  id            uuid primary key default gen_random_uuid(),
+  creado_en     timestamptz not null default now(),
+  trabajador_id uuid references public.trabajadores(id) on delete set null,
+  -- Cuando ocurrio. Un solo dia deja fecha_hasta en null.
+  fecha_desde   date not null,
+  fecha_hasta   date,
+  detalles      text not null check (btrim(detalles) <> ''),
+  estado        text not null default 'pendiente'
+                  check (estado in ('pendiente','atendida')),
+  atendida_en   timestamptz,
+  atendida_por  text,
+  constraint fechas_en_orden check (fecha_hasta is null or fecha_hasta >= fecha_desde)
+);
+
+create index if not exists incidencias_creado_idx
+  on public.incidencias (creado_en desc);
+create index if not exists incidencias_estado_idx
+  on public.incidencias (estado, creado_en desc);
+
+
+-- ----------------------------------------------------------------------------
+-- RLS — mismas reglas: solo administradores, anon nada.
+-- ----------------------------------------------------------------------------
+
+alter table public.feriados               enable row level security;
+alter table public.solicitudes_vacaciones enable row level security;
+alter table public.incidencias            enable row level security;
+
+drop policy if exists "admins gestionan feriados"    on public.feriados;
+drop policy if exists "admins gestionan vacaciones"  on public.solicitudes_vacaciones;
+drop policy if exists "admins gestionan incidencias" on public.incidencias;
+
+create policy "admins gestionan feriados" on public.feriados
+  for all to authenticated using (private.es_admin()) with check (private.es_admin());
+
+create policy "admins gestionan vacaciones" on public.solicitudes_vacaciones
+  for all to authenticated using (private.es_admin()) with check (private.es_admin());
+
+create policy "admins gestionan incidencias" on public.incidencias
+  for all to authenticated using (private.es_admin()) with check (private.es_admin());
+
+revoke all on public.feriados               from anon;
+revoke all on public.solicitudes_vacaciones from anon;
+revoke all on public.incidencias            from anon;
+
+
+-- ----------------------------------------------------------------------------
+-- Feriados de Guatemala del periodo 2026–2027 (Codigo de Trabajo art. 127).
+--
+-- El 30 de junio y el 20 de octubre se trasladan a lunes (Decreto 19-2018):
+-- martes o miercoles al lunes anterior; jueves a domingo al lunes siguiente.
+-- El 1 de mayo NO se traslada. La fiesta del municipio no esta: depende de
+-- la localidad, cargala desde el panel.
+--
+-- 'do nothing': si el administrador ya corrigio una fecha, no se pisa.
+-- ----------------------------------------------------------------------------
+
+insert into public.feriados (fecha, nombre, medio_dia) values
+  ('2026-11-01', 'Día de Todos los Santos', false),
+  ('2026-12-24', 'Nochebuena (medio día)', true),
+  ('2026-12-25', 'Navidad', false),
+  ('2026-12-31', 'Fin de año (medio día)', true),
+  ('2027-01-01', 'Año Nuevo', false),
+  ('2027-03-25', 'Jueves Santo', false),
+  ('2027-03-26', 'Viernes Santo', false),
+  ('2027-03-27', 'Sábado Santo', false),
+  ('2027-05-01', 'Día del Trabajo', false),
+  ('2027-06-28', 'Día del Ejército (trasladado del 30 de junio)', false),
+  ('2027-09-15', 'Día de la Independencia', false),
+  ('2027-10-18', 'Día de la Revolución (trasladado del 20 de octubre)', false),
+  ('2027-11-01', 'Día de Todos los Santos', false),
+  ('2027-12-24', 'Nochebuena (medio día)', true),
+  ('2027-12-25', 'Navidad', false),
+  ('2027-12-31', 'Fin de año (medio día)', true)
+on conflict (fecha) do nothing;
+
+
+-- ============================================================================
 -- VERIFICACION FINAL
 --
 -- Sobre una instalacion limpia deberia devolver:
---   trabajadores 2 · admins 2 · bucket_publico false · politicas_rls 7
---   tablas_creadas 7
+--   trabajadores 2 · admins 2 · bucket_publico false · politicas_rls 10
+--   tablas_creadas 10
 -- ============================================================================
 
 select
@@ -329,5 +471,6 @@ select
   (select count(*) from information_schema.tables
      where table_schema = 'public'
        and table_name in ('trabajadores','asistencia','admins','intentos_fallidos',
-                          'solicitudes_insumos','registros_actividad','visitas'))
+                          'solicitudes_insumos','registros_actividad','visitas',
+                          'feriados','solicitudes_vacaciones','incidencias'))
                                                                as tablas_creadas;

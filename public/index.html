@@ -80,10 +80,12 @@ body::before{content:'';position:fixed;inset:0;
 .tecla.vacia:hover{background:none;}
 
 /* ---------- Botones de modulo ---------- */
-.modulos{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;
-  width:100%;max-width:840px;margin-top:26px;}
+/* Seis botones en una sola fila: una segunda fila empujaria el teclado fuera
+   de la pantalla del kiosko. */
+.modulos{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;
+  width:100%;max-width:860px;margin-top:26px;}
 .modulo{background:var(--surface);border:1px solid var(--border2);color:var(--bright);
-  padding:22px 12px;font-family:var(--mono);font-size:13px;font-weight:600;
+  padding:20px 6px;font-family:var(--mono);font-size:12px;font-weight:600;
   letter-spacing:.06em;text-transform:uppercase;cursor:pointer;line-height:1.5;
   transition:border-color .15s,background .15s;}
 .modulo:hover{border-color:var(--accent);background:var(--accent-dim);color:var(--accent);}
@@ -130,10 +132,11 @@ body::before{content:'';position:fixed;inset:0;
 .bloque-lbl{font-family:var(--mono);font-size:9px;letter-spacing:.18em;
   text-transform:uppercase;color:var(--dim);margin-bottom:12px;}
 
-input[type=text],textarea,select{width:100%;background:var(--bg);
+input[type=text],input[type=date],textarea,select{width:100%;background:var(--bg);
   border:1px solid var(--border2);color:var(--text);padding:11px 12px;
   font-family:var(--mono);font-size:14px;user-select:text;-webkit-user-select:text;}
-input[type=text]:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);}
+input[type=date]{color-scheme:dark;font-size:16px;padding:13px 12px;}
+input[type=text]:focus,input[type=date]:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);}
 textarea{resize:vertical;min-height:72px;line-height:1.6;}
 
 .item{display:grid;grid-template-columns:1fr 130px 44px;gap:9px;margin-bottom:9px;}
@@ -234,6 +237,28 @@ textarea{resize:vertical;min-height:72px;line-height:1.6;}
 .plan-aviso{font-family:var(--mono);font-size:11px;color:var(--dim);
   line-height:1.7;padding:6px 0;}
 .plan-aviso.alerta{color:var(--yellow);}
+
+/* ---------- Vacaciones ---------- */
+/* El calendario lo dibuja calendario.js, que inyecta su propio CSS. */
+#cal-vac{--cal-celda:52px;}
+.cal-leyenda{gap:18px;}
+.cal-leyenda i{display:inline-block;width:16px;height:12px;margin-right:6px;vertical-align:middle;
+  border:1px solid var(--border2);}
+.vac-feriados{font-family:var(--mono);font-size:11px;color:var(--dim);line-height:1.8;margin-top:10px;}
+.vac-feriados b{color:var(--yellow);font-weight:600;}
+.vac-resumen{font-family:var(--mono);font-size:15px;color:var(--bright);text-align:center;
+  max-width:560px;line-height:1.6;margin-bottom:20px;}
+.vac-resumen b{color:var(--accent);}
+
+/* ---------- Incidencias ---------- */
+.fechas{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.fechas label{display:flex;flex-direction:column;gap:7px;font-family:var(--mono);
+  font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);}
+.atajos{display:flex;gap:9px;margin-top:11px;}
+.atajo{background:transparent;border:1px solid var(--border2);color:var(--dim);
+  padding:9px 15px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;cursor:pointer;}
+.atajo:hover{border-color:var(--accent);color:var(--accent);}
 </style>
 </head>
 <body>
@@ -264,6 +289,8 @@ textarea{resize:vertical;min-height:72px;line-height:1.6;}
       <button class="modulo" onclick="abrirActividad()">Registro<br>de actividad</button>
       <button class="modulo" onclick="abrirVisitas()">Visitas</button>
       <button class="modulo" onclick="abrirPlanificacion()">Planificación</button>
+      <button class="modulo" onclick="abrirVacaciones()">Solicitud de<br>vacaciones</button>
+      <button class="modulo" onclick="abrirIncidencias()">Reporte de<br>incidencia</button>
     </div>
   </div>
 
@@ -421,6 +448,74 @@ textarea{resize:vertical;min-height:72px;line-height:1.6;}
     </div>
   </div>
 
+  <!-- ============ Vacaciones ============ -->
+  <div class="pantalla forma" id="p-vacaciones">
+    <div class="forma-hdr">
+      <h2>Solicitud de vacaciones</h2>
+      <span class="plan-estado" id="vac-estado"></span>
+      <button class="btn-volver" style="margin-left:0;" onclick="reiniciar()">Cancelar</button>
+    </div>
+
+    <div class="bloque">
+      <div class="bloque-lbl">Tocá los días que querés pedir</div>
+      <div id="cal-vac"></div>
+      <div class="mapa-pie cal-leyenda">
+        <span><i style="background:rgba(0,229,255,.22);border-color:var(--accent);"></i>tu selección</span>
+        <span><i style="background:rgba(255,209,102,.13);border-color:rgba(255,209,102,.55);"></i>feriado o asueto</span>
+        <span><i style="background:var(--green);border-color:var(--green);"></i>vacaciones aprobadas (inicial)</span>
+      </div>
+      <div class="mapa-pie">
+        <span>Días: <b id="vac-cuenta">0</b></span>
+        <span id="vac-periodo">15 días hábiles por período · el período se reinicia el 2 de octubre</span>
+        <button class="btn-limpiar" onclick="limpiarVacaciones()">Limpiar</button>
+      </div>
+      <div class="vac-feriados" id="vac-feriados"></div>
+    </div>
+
+    <div class="bloque">
+      <div class="bloque-lbl">Comentario (opcional)</div>
+      <textarea id="vac-notas" placeholder="Algo que deba saber el administrador..."></textarea>
+    </div>
+
+    <button class="btn-enviar" onclick="confirmarVacaciones()">Confirmar con mi código</button>
+  </div>
+
+  <div class="pantalla" id="p-vac-codigo">
+    <div class="instruccion">Ingresá tu código para confirmar</div>
+    <div class="vac-resumen" id="vac-resumen"></div>
+    <div class="puntos" id="vac-puntos"></div>
+    <div class="teclado" id="vac-teclado"></div>
+    <button class="btn-volver" style="margin:24px 0 0;" onclick="volverACalendario()">Volver al calendario</button>
+  </div>
+
+  <!-- ============ Incidencias ============ -->
+  <div class="pantalla forma" id="p-incidencias">
+    <div class="forma-hdr">
+      <h2>Reporte de incidencia</h2>
+      <button class="btn-volver" onclick="reiniciar()">Cancelar</button>
+    </div>
+
+    <div class="bloque">
+      <div class="bloque-lbl">Cuándo ocurrió</div>
+      <div class="fechas">
+        <label>Fecha<input type="date" id="inc-desde"/></label>
+        <label>Hasta (si duró varios días)<input type="date" id="inc-hasta"/></label>
+      </div>
+      <div class="atajos">
+        <button class="atajo" onclick="fechaIncidencia(0)">Hoy</button>
+        <button class="atajo" onclick="fechaIncidencia(-1)">Ayer</button>
+      </div>
+    </div>
+
+    <div class="bloque">
+      <div class="bloque-lbl">Detalles</div>
+      <textarea id="inc-detalles" style="min-height:170px;"
+        placeholder="Qué pasó, dónde, qué equipo se afectó, qué se hizo, si sigue pendiente..."></textarea>
+    </div>
+
+    <button class="btn-enviar" onclick="enviarIncidencia()">Reportar incidencia</button>
+  </div>
+
   <div class="aviso-camara">
     La foto solo verifica quién marcó · se guarda 10 días y luego se borra sola
   </div>
@@ -429,11 +524,13 @@ textarea{resize:vertical;min-height:72px;line-height:1.6;}
 
 <script src="backend.js"></script>
 <script src="mapa.js"></script>
+<script src="calendario.js"></script>
 <script>
 const FUNCION_URL      = BACKEND.funcion('marcar');
 const ESTADO_URL       = BACKEND.funcion('estado');
 const REGISTRAR_URL    = BACKEND.funcion('registrar');
 const PLANIFICACION_URL = BACKEND.funcion('planificacion');
+const VACACIONES_URL   = BACKEND.funcion('vacaciones');
 
 const SEGUNDOS_CUENTA      = 3;
 const MS_MOSTRAR_RESULTADO = 6000;
@@ -489,6 +586,9 @@ let sectores = new Set();
 let enviando = false;
 let planDatos = null;
 let planActividad = 'fumigacion';
+// Adonde vuelve un aviso de error al cerrarse. Casi siempre a la pantalla
+// principal; en vacaciones, al calendario, para no perder los dias elegidos.
+let alCerrarAviso = null;
 
 /* ---------- Utilidades ---------- */
 function escHtml(t) {
@@ -504,6 +604,7 @@ function mostrar(id) {
 
 function reiniciar() {
   clearTimeout(temporizador);
+  alCerrarAviso = reiniciar;
   codigo = '';
   bloqueado = false;
   enviando = false;
@@ -553,10 +654,28 @@ refrescarDentro();
 setInterval(refrescarDentro, MS_REFRESCO_DENTRO);
 
 /* ---------- Teclado ---------- */
-function pintarPuntos() {
-  document.getElementById('puntos').innerHTML =
-    [0, 1, 2, 3].map(i => '<div class="punto ' + (i < codigo.length ? 'lleno' : '') + '"></div>').join('');
+// Hay dos teclados: el de asistencia y el que confirma una solicitud de
+// vacaciones. Se arman con la misma funcion; cada uno lleva su propio codigo.
+function pintarPuntosEn(id, largo) {
+  document.getElementById(id).innerHTML =
+    [0, 1, 2, 3].map(i => '<div class="punto ' + (i < largo ? 'lleno' : '') + '"></div>').join('');
 }
+
+function armarTecladoEn(id, alPulsar) {
+  const teclas = ['1','2','3','4','5','6','7','8','9','vacia','0','borrar'];
+  const teclado = document.getElementById(id);
+  teclado.innerHTML = teclas.map(function (t) {
+    if (t === 'vacia')  return '<div class="tecla vacia"></div>';
+    if (t === 'borrar') return '<button class="tecla aux" data-v="borrar">BORRAR</button>';
+    return '<button class="tecla" data-v="' + t + '">' + t + '</button>';
+  }).join('');
+  teclado.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-v]');
+    if (btn) alPulsar(btn.dataset.v);
+  });
+}
+
+function pintarPuntos() { pintarPuntosEn('puntos', codigo.length); }
 
 function pulsar(valor) {
   if (bloqueado) return;
@@ -569,25 +688,16 @@ function pulsar(valor) {
   }
 }
 
-(function armarTeclado() {
-  const teclas = ['1','2','3','4','5','6','7','8','9','vacia','0','borrar'];
-  const teclado = document.getElementById('teclado');
-  teclado.innerHTML = teclas.map(function (t) {
-    if (t === 'vacia')  return '<div class="tecla vacia"></div>';
-    if (t === 'borrar') return '<button class="tecla aux" data-v="borrar">BORRAR</button>';
-    return '<button class="tecla" data-v="' + t + '">' + t + '</button>';
-  }).join('');
-  teclado.addEventListener('click', function (e) {
-    const btn = e.target.closest('[data-v]');
-    if (btn) pulsar(btn.dataset.v);
-  });
-  pintarPuntos();
-})();
+armarTecladoEn('teclado', pulsar);
+pintarPuntos();
 
 document.addEventListener('keydown', function (e) {
-  if (!document.getElementById('p-codigo').classList.contains('activa')) return;
-  if (/^[0-9]$/.test(e.key)) pulsar(e.key);
-  else if (e.key === 'Backspace') pulsar('borrar');
+  let destino = null;
+  if (document.getElementById('p-codigo').classList.contains('activa')) destino = pulsar;
+  else if (document.getElementById('p-vac-codigo').classList.contains('activa')) destino = pulsarVac;
+  if (!destino) return;
+  if (/^[0-9]$/.test(e.key)) destino(e.key);
+  else if (e.key === 'Backspace') destino('borrar');
 });
 
 /* ---------- Camara ---------- */
@@ -777,25 +887,36 @@ function mostrarResultado(d) {
 
   mostrar('p-resultado');
   refrescarDentro();
-  temporizador = setTimeout(reiniciar, MS_MOSTRAR_RESULTADO);
+  alCerrarAviso = reiniciar;
+  temporizador = setTimeout(cerrarAviso, MS_MOSTRAR_RESULTADO);
 }
 
-function mostrarError(msg, sub) {
+/** `volver`: adonde ir al cerrar el aviso. Sin el, a la pantalla principal. */
+function mostrarError(msg, sub, volver) {
   document.getElementById('err-msg').textContent = msg;
   document.getElementById('err-sub').textContent = sub || '';
   mostrar('p-error');
-  temporizador = setTimeout(reiniciar, MS_MOSTRAR_ERROR);
+  alCerrarAviso = volver || reiniciar;
+  temporizador = setTimeout(cerrarAviso, MS_MOSTRAR_ERROR);
 }
 
 function mostrarOk(msg, sub) {
   document.getElementById('ok-msg').textContent = msg;
   document.getElementById('ok-sub').textContent = sub || '';
   mostrar('p-ok');
-  temporizador = setTimeout(reiniciar, MS_MOSTRAR_RESULTADO);
+  alCerrarAviso = reiniciar;
+  temporizador = setTimeout(cerrarAviso, MS_MOSTRAR_RESULTADO);
+}
+
+function cerrarAviso() {
+  clearTimeout(temporizador);
+  const destino = alCerrarAviso || reiniciar;
+  alCerrarAviso = reiniciar;
+  destino();
 }
 
 ['p-resultado', 'p-error', 'p-ok'].forEach(function (id) {
-  document.getElementById(id).addEventListener('click', reiniciar);
+  document.getElementById(id).addEventListener('click', cerrarAviso);
 });
 
 /* ================= SOLICITUD DE INSUMOS ================= */
@@ -1304,6 +1425,271 @@ function abrirPlanificacion() {
   pintarPlan();
   pintarDias();
   cargarPlanificacion();
+}
+
+/* ================= VACACIONES =================
+ * Funciona como el mapa: se tocan los dias y quedan en cian. Al confirmar se
+ * pide el codigo de 4 digitos, que es lo que identifica al trabajador; la
+ * solicitud queda PENDIENTE hasta que el administrador la aprueba.
+ *
+ * Al abrir, el calendario ya muestra los feriados y las vacaciones aprobadas
+ * de todos, con la inicial de cada uno: asi se ve de un vistazo que dias no se
+ * trabaja y quien falta, antes de elegir.
+ *
+ * Las reglas que mandan (15 dias por periodo, periodo desde el 2 de octubre,
+ * solo dias habiles) las aplica la Edge Function. Aca solo se apagan los dias
+ * que de seguro no se pueden pedir, para que nadie arme una solicitud
+ * imposible y se entere al final.
+ *
+ * Necesita internet: el saldo se verifica en el servidor. A diferencia de los
+ * otros modulos, no se encola sin conexion — una solicitud rechazada horas
+ * despues, sin nadie mirando, se perderia en silencio.
+ */
+let vacSel = new Set();
+let vacDatos = null;          // ultima respuesta del GET
+let vacFeriados = {};         // fecha -> { nombre, medio_dia }
+let vacAprobadas = {};        // fecha -> ['W', 'D']
+let vacCodigo = '';
+let vacCal = null;
+
+function vacHasta() {
+  return (vacDatos && vacDatos.hasta) || CALENDARIO.sumarDias(CALENDARIO.hoyGT(), 400);
+}
+
+function vacSeleccionable(f) {
+  return f >= CALENDARIO.hoyGT() && f <= vacHasta() && CALENDARIO.costoDia(f, vacFeriados) > 0;
+}
+
+function vacTotal() {
+  return [...vacSel].reduce((s, f) => s + CALENDARIO.costoDia(f, vacFeriados), 0);
+}
+
+function pintarDiaVac(f, celda) {
+  const fer = vacFeriados[f];
+  if (fer) {
+    celda.classList.add('feriado');
+    if (fer.medio_dia) celda.classList.add('medio');
+    CALENDARIO.marca(celda, fer.medio_dia ? '½ día' : 'Feriado');
+    celda.title += ' · ' + fer.nombre;
+  }
+  CALENDARIO.chips(celda, vacAprobadas[f]);
+  if (vacAprobadas[f]) celda.title += ' · de vacaciones: ' + vacAprobadas[f].join(', ');
+
+  if (!vacSeleccionable(f)) celda.classList.remove('tocable');
+  if (vacSel.has(f)) celda.classList.add('sel');
+}
+
+function tocarDiaVac(f) {
+  if (!vacSeleccionable(f)) return;
+  if (vacSel.has(f)) vacSel.delete(f); else vacSel.add(f);
+  refrescarVacaciones();
+}
+
+function limpiarVacaciones() {
+  vacSel.clear();
+  refrescarVacaciones();
+}
+
+function refrescarVacaciones() {
+  // Un dia elegido que dejo de ser valido (llego un feriado nuevo) se suelta
+  [...vacSel].forEach(f => { if (!vacSeleccionable(f)) vacSel.delete(f); });
+  if (vacCal) vacCal.refrescar();
+  const total = vacTotal();
+  document.getElementById('vac-cuenta').textContent =
+    CALENDARIO.formatoDias(total) + (total !== vacSel.size ? ' (incluye medio día)' : '');
+  pintarFeriadosVisibles();
+}
+
+/** Lista de feriados de los meses que se ven: el nombre no entra en la celda. */
+function pintarFeriadosVisibles() {
+  const cont = document.getElementById('vac-feriados');
+  if (!vacCal) return;
+  const [a, b] = vacCal.visibles();
+  const lista = Object.keys(vacFeriados).sort()
+    .filter(f => f.slice(0, 7) >= a && f.slice(0, 7) <= b);
+  cont.innerHTML = lista.length
+    ? 'Feriados y asuetos: ' + lista.map(f =>
+        '<b>' + escHtml(CALENDARIO.corta(f)) + '</b> ' + escHtml(vacFeriados[f].nombre)).join(' · ')
+    : 'Sin feriados en estos meses.';
+}
+
+async function cargarCalendarioVac() {
+  const estado = document.getElementById('vac-estado');
+  estado.textContent = 'Actualizando...';
+  let datos;
+  try {
+    const resp = await fetch(VACACIONES_URL);
+    datos = await resp.json();
+  } catch (e) {
+    // Como en planificacion: si falla, queda lo que ya se mostraba.
+    estado.textContent = vacDatos ? 'Sin conexión — datos de la última carga' : 'Sin conexión';
+    return;
+  }
+  if (!datos || !datos.ok) {
+    estado.textContent = 'No se pudo leer el calendario';
+    return;
+  }
+
+  vacDatos = datos;
+  vacFeriados = {};
+  (datos.feriados || []).forEach(f => { vacFeriados[f.fecha] = f; });
+  vacAprobadas = {};
+  (datos.vacaciones || []).forEach(v => {
+    (vacAprobadas[v.fecha] = vacAprobadas[v.fecha] || []).push(v.iniciales);
+  });
+
+  const p = datos.periodo;
+  document.getElementById('vac-periodo').textContent =
+    datos.dias_por_periodo + ' días hábiles por período · período actual del ' +
+    CALENDARIO.corta(p.inicio) + ' ' + p.inicio.slice(0, 4) + ' al ' +
+    CALENDARIO.corta(p.fin) + ' ' + p.fin.slice(0, 4);
+  estado.textContent = '';
+  refrescarVacaciones();
+}
+
+function abrirVacaciones() {
+  vacSel.clear();
+  document.getElementById('vac-notas').value = '';
+  if (!vacCal) {
+    vacCal = CALENDARIO.construir(document.getElementById('cal-vac'), {
+      meses: 2,
+      desde: CALENDARIO.hoyGT().slice(0, 7),
+      hasta: vacHasta().slice(0, 7),
+      alTocar: tocarDiaVac,
+      pintarDia: pintarDiaVac,
+      alCambiarMes: pintarFeriadosVisibles,
+    });
+  } else {
+    vacCal.irA(CALENDARIO.hoyGT().slice(0, 7));
+  }
+  refrescarVacaciones();
+  mostrar('p-vacaciones');
+  cargarCalendarioVac();
+}
+
+function volverACalendario() {
+  clearTimeout(temporizador);
+  enviando = false;
+  mostrar('p-vacaciones');
+  refrescarVacaciones();
+}
+
+function confirmarVacaciones() {
+  if (!vacSel.size) {
+    mostrarError('Faltan los días', 'Tocá en el calendario los días que querés pedir.', volverACalendario);
+    return;
+  }
+  const dias = [...vacSel].sort();
+  const total = vacTotal();
+  document.getElementById('vac-resumen').innerHTML =
+    'Vas a pedir <b>' + CALENDARIO.formatoDias(total) + (total === 1 ? ' día' : ' días') + '</b>:<br>' +
+    escHtml(dias.map(CALENDARIO.corta).join(' · '));
+  vacCodigo = '';
+  pintarPuntosEn('vac-puntos', 0);
+  mostrar('p-vac-codigo');
+}
+
+function pulsarVac(valor) {
+  if (enviando || vacCodigo.length === 4 && valor !== 'borrar') return;
+  if (valor === 'borrar') vacCodigo = vacCodigo.slice(0, -1);
+  else vacCodigo += valor;
+  pintarPuntosEn('vac-puntos', vacCodigo.length);
+  if (vacCodigo.length === 4) setTimeout(enviarVacaciones, 180);
+}
+armarTecladoEn('vac-teclado', pulsarVac);
+
+async function enviarVacaciones() {
+  if (enviando) return;
+  enviando = true;
+  mostrar('p-enviando');
+
+  const cuerpo = {
+    codigo: vacCodigo,
+    dias: [...vacSel].sort(),
+    notas: document.getElementById('vac-notas').value.trim(),
+  };
+  vacCodigo = '';
+
+  let resp, datos;
+  try {
+    resp = await fetch(VACACIONES_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+    datos = await resp.json();
+  } catch (e) {
+    enviando = false;
+    mostrarError('Sin conexión',
+      'La solicitud necesita internet para verificar tu saldo. Tus días siguen elegidos: intentá de nuevo en un rato.',
+      volverACalendario);
+    return;
+  }
+  enviando = false;
+
+  if (!datos.ok) {
+    mostrarError(datos.error || 'No se pudo enviar la solicitud',
+      resp.status === 401 ? 'Verificá tu código e intentá de nuevo.' : 'Tus días siguen elegidos.',
+      volverACalendario);
+    return;
+  }
+
+  const saldo = (datos.saldos || []).map(s =>
+    'te ' + (s.disponibles === 1 ? 'queda ' : 'quedan ') + CALENDARIO.formatoDias(s.disponibles) +
+    (s.disponibles === 1 ? ' día' : ' días') + ' en el período ' + s.etiqueta).join(' · ');
+  mostrarOk('Solicitud enviada',
+    datos.nombre + ' · ' + CALENDARIO.formatoDias(datos.total) + (datos.total === 1 ? ' día' : ' días') +
+    ' · queda pendiente de aprobación' + (saldo ? ' · ' + saldo : ''));
+}
+
+/* ================= INCIDENCIAS =================
+ * Como insumos: anonimo, sin codigo, y se encola si no hay internet.
+ */
+function fechaIncidencia(dias) {
+  document.getElementById('inc-desde').value = CALENDARIO.sumarDias(CALENDARIO.hoyGT(), dias);
+  document.getElementById('inc-hasta').value = '';
+}
+
+function abrirIncidencias() {
+  fechaIncidencia(0);
+  document.getElementById('inc-detalles').value = '';
+  mostrar('p-incidencias');
+}
+
+/** Un error de validacion vuelve al formulario sin borrar lo escrito. */
+function volverAIncidencia() {
+  clearTimeout(temporizador);
+  mostrar('p-incidencias');
+}
+
+async function enviarIncidencia() {
+  if (enviando) return;
+  const desde = document.getElementById('inc-desde').value;
+  const hasta = document.getElementById('inc-hasta').value;
+  const detalles = document.getElementById('inc-detalles').value.trim();
+
+  if (!desde) {
+    mostrarError('Falta la fecha', 'Indicá cuándo ocurrió la incidencia.', volverAIncidencia);
+    return;
+  }
+  if (hasta && hasta < desde) {
+    mostrarError('Fechas al revés', 'La fecha final no puede ser anterior a la inicial.', volverAIncidencia);
+    return;
+  }
+  if (!detalles) {
+    mostrarError('Faltan los detalles', 'Contá qué pasó: es lo que va a leer el administrador.', volverAIncidencia);
+    return;
+  }
+
+  enviando = true;
+  mostrar('p-enviando');
+  const r = await enviarRegistro({
+    tipo: 'incidencia', fecha_desde: desde, fecha_hasta: hasta || null, detalles: detalles,
+  });
+  if (r.ok) {
+    mostrarOk('Incidencia reportada',
+      CALENDARIO.corta(desde) + (hasta && hasta !== desde ? ' al ' + CALENDARIO.corta(hasta) : ''));
+  }
 }
 
 /* ---------- Envio comun ---------- */

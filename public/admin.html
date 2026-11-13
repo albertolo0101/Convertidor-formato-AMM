@@ -177,6 +177,36 @@ button,select,input{font-family:var(--mono);}
 .rev-dia span:first-child{color:var(--dim);}
 @media (max-width:900px){.rev{grid-template-columns:1fr;}}
 
+/* ---------- Vacaciones y feriados ---------- */
+/* El calendario lo dibuja calendario.js, que inyecta su propio CSS. */
+.caja-cal{background:var(--surface);border:1px solid var(--border);padding:16px;margin-bottom:18px;}
+.caja-cal .cal{--cal-celda:44px;}
+.saldos{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-bottom:18px;}
+.saldo{background:var(--surface);border:1px solid var(--border);padding:13px 15px;font-family:var(--mono);}
+.saldo-nombre{font-family:var(--sans);font-size:14px;color:var(--bright);margin-bottom:8px;}
+.saldo-nombre span{font-family:var(--mono);font-size:10px;color:var(--dim);margin-left:6px;}
+.saldo-barra{display:flex;height:8px;background:var(--bg);border:1px solid var(--border2);margin-bottom:8px;}
+.saldo-barra i{display:block;height:100%;}
+.saldo-txt{font-size:11px;color:var(--dim);}
+.saldo-txt b{color:var(--accent);font-weight:600;}
+.dias-lista{font-family:var(--mono);font-size:12px;color:var(--text);line-height:1.8;}
+.etiqueta.rechazada{color:var(--dim);border-color:var(--border2);}
+.resuelto-txt{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:10px;}
+.fer{display:grid;grid-template-columns:1fr 300px;gap:18px;align-items:start;}
+.fer-form{background:var(--surface);border:1px solid var(--border);padding:16px;
+  display:flex;flex-direction:column;gap:13px;}
+.fer-form .campo input{width:100%;}
+.fer-check{font-family:var(--mono);font-size:11px;color:var(--text);display:flex;gap:8px;align-items:center;cursor:pointer;}
+.fer-acc{display:flex;gap:10px;}
+.fer-msg{font-family:var(--mono);font-size:11px;color:var(--dim);min-height:16px;}
+.fer-fila{display:grid;grid-template-columns:120px 90px 1fr auto;gap:14px;align-items:center;
+  padding:9px 4px;border-bottom:1px solid rgba(26,34,53,.55);font-family:var(--mono);font-size:12px;}
+.fer-fila .dim{color:var(--dim);font-size:11px;}
+.fer-anio{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--accent);padding:16px 4px 8px;border-bottom:1px solid var(--border2);}
+input[type=date]{color-scheme:dark;}
+@media (max-width:900px){.fer{grid-template-columns:1fr;}}
+
 /* ---------- Visor de foto ---------- */
 .visor{position:fixed;inset:0;background:rgba(3,5,10,.94);z-index:20;
   display:none;align-items:center;justify-content:center;padding:28px;cursor:zoom-out;}
@@ -235,6 +265,65 @@ button,select,input{font-family:var(--mono);}
       <button class="pestana" data-seccion="revision">Revisión</button>
       <button class="pestana" data-seccion="insumos">Insumos<span class="chapa" id="chapa-insumos" style="display:none;"></span></button>
       <button class="pestana" data-seccion="visitas">Visitas</button>
+      <button class="pestana" data-seccion="vacaciones">Vacaciones<span class="chapa" id="chapa-vacaciones" style="display:none;"></span></button>
+      <button class="pestana" data-seccion="incidencias">Incidencias<span class="chapa" id="chapa-incidencias" style="display:none;"></span></button>
+      <button class="pestana" data-seccion="feriados">Feriados</button>
+    </div>
+
+    <!-- ============ Vacaciones ============ -->
+    <div class="seccion" id="s-vacaciones">
+      <div class="resumen" id="resumen-vac"></div>
+      <div class="saldos" id="saldos-vac"></div>
+      <div class="caja-cal">
+        <div id="cal-admin-vac"></div>
+        <div class="rev-leyenda">
+          <span><i class="cal-chip" style="display:inline-block;width:auto;height:auto;">W</i>aprobada</span>
+          <span><i class="cal-chip pend" style="display:inline-block;width:auto;height:auto;">W</i>pendiente</span>
+          <span><i style="background:rgba(255,209,102,.13);border:1px solid rgba(255,209,102,.55);"></i>feriado</span>
+        </div>
+      </div>
+      <div id="lista-vac"></div>
+      <div class="nota">
+        Cada trabajador tiene 15 días hábiles por período; el período arranca el
+        2 de octubre. Las solicitudes pendientes ya descuentan del saldo, para que
+        nadie pueda pedir de más mientras esperan aprobación. Rechazar o anular
+        devuelve los días. Un feriado de medio día cuesta medio día de vacaciones.<br>
+        En el kiosko solo se ven las aprobadas, con la inicial del trabajador.
+      </div>
+    </div>
+
+    <!-- ============ Incidencias ============ -->
+    <div class="seccion" id="s-incidencias">
+      <div class="resumen" id="resumen-incidencias"></div>
+      <div id="lista-incidencias"></div>
+    </div>
+
+    <!-- ============ Feriados ============ -->
+    <div class="seccion" id="s-feriados">
+      <div class="fer">
+        <div class="caja-cal"><div id="cal-fer"></div></div>
+        <aside class="fer-form">
+          <div class="rev-dias-lbl">Agregar o cambiar</div>
+          <div class="campo"><label for="fer-fecha">Fecha</label><input type="date" id="fer-fecha"/></div>
+          <div class="campo"><label for="fer-nombre">Nombre</label>
+            <input type="text" id="fer-nombre" placeholder="Feria de la localidad" maxlength="120"/></div>
+          <label class="fer-check"><input type="checkbox" id="fer-medio"/> Medio día (se trabaja la mañana)</label>
+          <div class="fer-acc">
+            <button class="btn primario" onclick="guardarFeriado()">Guardar</button>
+            <button class="btn peligro" id="btn-borrar-fer" onclick="borrarFeriado()" style="display:none;">Borrar</button>
+          </div>
+          <div class="fer-msg" id="fer-msg"></div>
+        </aside>
+      </div>
+      <div id="lista-feriados"></div>
+      <div class="nota">
+        Tocá un día del calendario para cargarlo en el formulario. Los feriados se
+        ven en el calendario de vacaciones del kiosko y no se pueden pedir como
+        vacaciones; los de medio día sí, y cuestan medio día.<br>
+        Agregar un feriado sobre un día que alguien ya tenía de vacaciones le
+        devuelve ese día al saldo. La fiesta de la localidad no viene cargada:
+        agregala vos.
+      </div>
     </div>
 
     <!-- ============ Actividad ============ -->
@@ -339,6 +428,7 @@ button,select,input{font-family:var(--mono);}
 
 <script src="backend.js"></script>
 <script src="mapa.js"></script>
+<script src="calendario.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script>
 // Clave publicable: es publica por diseño. Con la RLS cerrada no puede leer ni
@@ -681,6 +771,9 @@ const CARGADORES = {
   revision: abrirRevision,
   insumos: cargarInsumos,
   visitas: cargarVisitas,
+  vacaciones: cargarVacaciones,
+  incidencias: cargarIncidencias,
+  feriados: abrirFeriados,
 };
 
 document.querySelectorAll('.pestana').forEach(function (p) {
@@ -1161,6 +1254,422 @@ async function cargarVisitas() {
       '</div>').join('');
 }
 
+/* ================= VACACIONES =================
+ * Las solicitudes llegan del kiosko como PENDIENTES. El administrador las
+ * aprueba o las rechaza enteras; una aprobada que al final no se tomo se anula.
+ * Rechazar y anular devuelven los dias al saldo y guardan quien, cuando y por
+ * que: una decision que desaparece sin rastro no sirve como control.
+ *
+ * El saldo de aca es para mirar. El que manda es el de la Edge Function
+ * 'vacaciones' (reglas.ts), que es la que acepta o rechaza en el kiosko.
+ */
+let vacTrabajadores = [];
+let vacSolicitudes = [];
+let vacFeriadosAdm = {};     // fecha -> { nombre, medio_dia }
+let vacPorDia = {};          // fecha -> { aprob: ['W'], pend: ['D'] }
+let vacIniciales = {};
+let vacCalAdm = null;
+
+/** Mismo criterio que el kiosko: una letra si alcanza, si no nombre + apellido. */
+function inicialesDe(trabajadores) {
+  const palabras = n => n.trim().split(/\s+/).filter(Boolean);
+  const una = n => (palabras(n)[0] || '?').charAt(0).toUpperCase();
+  const dos = n => { const p = palabras(n); return una(n) + (p.length > 1 ? p[p.length - 1].charAt(0).toUpperCase() : ''); };
+  const contar = f => { const c = {}; trabajadores.forEach(t => { c[f(t.nombre)] = (c[f(t.nombre)] || 0) + 1; }); return c; };
+  const c1 = contar(una), c2 = contar(dos);
+  const out = {};
+  trabajadores.forEach(t => {
+    out[t.id] = c1[una(t.nombre)] === 1 ? una(t.nombre)
+              : c2[dos(t.nombre)] === 1 ? dos(t.nombre)
+              : (palabras(t.nombre)[0] || '?');
+  });
+  return out;
+}
+
+function dias(n) { return CALENDARIO.formatoDias(n) + (n === 1 ? ' día' : ' días'); }
+
+async function leerFeriadosAdm() {
+  const hoy = CALENDARIO.hoyGT();
+  const { data, error } = await db.from('feriados')
+    .select('fecha, nombre, medio_dia, actualizado_en, actualizado_por')
+    .gte('fecha', CALENDARIO.sumarDias(hoy, -400))
+    .lte('fecha', CALENDARIO.sumarDias(hoy, 800))
+    .order('fecha');
+  if (error) throw error;
+  const mapa = {};
+  (data || []).forEach(f => { mapa[f.fecha] = f; });
+  vacFeriadosAdm = mapa;
+  return data || [];
+}
+
+/** Lo que cuesta una solicitud dentro de un periodo, con los feriados de hoy. */
+function costoEnPeriodo(sol, periodo) {
+  return (sol.dias || []).filter(f => CALENDARIO.periodoDe(f) === periodo)
+    .reduce((s, f) => s + CALENDARIO.costoDia(f, vacFeriadosAdm), 0);
+}
+
+async function cargarVacaciones() {
+  const cont = document.getElementById('lista-vac');
+  cont.innerHTML = '<div class="vacio">Consultando...</div>';
+
+  let t, s;
+  try {
+    [t, s] = await Promise.all([
+      db.from('trabajadores').select('id, nombre, activo').order('nombre'),
+      db.from('solicitudes_vacaciones').select('*').order('creado_en', { ascending: false }).limit(500),
+      leerFeriadosAdm(),
+    ]);
+  } catch (e) {
+    cont.innerHTML = '<div class="vacio">No se pudieron leer los feriados.<br>' + esc(e.message) + '</div>';
+    return;
+  }
+  if (t.error || s.error) {
+    cont.innerHTML = '<div class="vacio">No se pudo cargar.<br>' + esc((t.error || s.error).message) + '</div>';
+    return;
+  }
+  vacTrabajadores = t.data || [];
+  vacSolicitudes = s.data || [];
+  vacIniciales = inicialesDe(vacTrabajadores);
+  pintarVacaciones();
+}
+
+function pintarVacaciones() {
+  const nombreDe = {};
+  vacTrabajadores.forEach(t => { nombreDe[t.id] = t.nombre; });
+
+  const pendientes = vacSolicitudes.filter(x => x.estado === 'pendiente');
+  actualizarChapa('chapa-vacaciones', pendientes.length);
+  document.getElementById('resumen-vac').innerHTML =
+    'Solicitudes <b>' + vacSolicitudes.length + '</b>' +
+    (pendientes.length ? ' · Pendientes <b>' + pendientes.length + '</b>' : '');
+
+  // --- Saldo de cada trabajador en el periodo actual
+  const hoy = CALENDARIO.hoyGT();
+  const periodo = CALENDARIO.periodoDe(hoy);
+  const lim = CALENDARIO.limitesPeriodo(periodo);
+  const TOPE = CALENDARIO.DIAS_POR_PERIODO;
+  document.getElementById('saldos-vac').innerHTML = vacTrabajadores.filter(t => t.activo).map(function (t) {
+    const suyas = vacSolicitudes.filter(x => x.trabajador_id === t.id);
+    const sumar = (estado, p) => suyas.filter(x => x.estado === estado)
+      .reduce((acc, x) => acc + costoEnPeriodo(x, p), 0);
+    const aprob = sumar('aprobada', periodo);
+    const pend = sumar('pendiente', periodo);
+    const libres = Math.max(0, TOPE - aprob - pend);
+    const prox = sumar('aprobada', periodo + 1) + sumar('pendiente', periodo + 1);
+    return '<div class="saldo">' +
+      '<div class="saldo-nombre">' + esc(t.nombre) + '<span>' + esc(vacIniciales[t.id]) + '</span></div>' +
+      '<div class="saldo-barra">' +
+        '<i style="width:' + (100 * aprob / TOPE) + '%;background:var(--green);"></i>' +
+        '<i style="width:' + (100 * pend / TOPE) + '%;background:var(--yellow);"></i>' +
+      '</div>' +
+      '<div class="saldo-txt">Período ' + esc(lim.etiqueta) + ' · aprobados <b>' + CALENDARIO.formatoDias(aprob) +
+        '</b> · pendientes <b>' + CALENDARIO.formatoDias(pend) + '</b> · disponibles <b>' +
+        CALENDARIO.formatoDias(libres) + '</b> de ' + TOPE +
+        (prox ? '<br>Período siguiente: ' + dias(prox) + ' pedidos' : '') + '</div>' +
+      '</div>';
+  }).join('');
+
+  // --- Calendario: aprobadas llenas, pendientes punteadas
+  vacPorDia = {};
+  vacSolicitudes.forEach(function (x) {
+    if (x.estado !== 'aprobada' && x.estado !== 'pendiente') return;
+    const clave = x.estado === 'aprobada' ? 'aprob' : 'pend';
+    (x.dias || []).forEach(function (f) {
+      const d = vacPorDia[f] = vacPorDia[f] || { aprob: [], pend: [] };
+      d[clave].push(vacIniciales[x.trabajador_id] || '?');
+    });
+  });
+  if (!vacCalAdm) {
+    vacCalAdm = CALENDARIO.construir(document.getElementById('cal-admin-vac'), {
+      meses: 3,
+      pintarDia: function (f, celda) {
+        pintarFeriadoEn(f, celda);
+        const d = vacPorDia[f];
+        if (d) {
+          CALENDARIO.chips(celda, d.aprob);
+          CALENDARIO.chips(celda, d.pend, 'pend');
+          celda.title += (d.aprob.length ? ' · aprobadas: ' + d.aprob.join(', ') : '') +
+                         (d.pend.length ? ' · pendientes: ' + d.pend.join(', ') : '');
+        }
+      },
+    });
+  } else {
+    vacCalAdm.refrescar();
+  }
+
+  // --- Lista: pendientes primero
+  const cont = document.getElementById('lista-vac');
+  if (!vacSolicitudes.length) {
+    cont.innerHTML = '<div class="vacio">Todavía no hay solicitudes de vacaciones.</div>';
+    return;
+  }
+  const orden = vacSolicitudes.slice().sort((a, b) =>
+    (a.estado === 'pendiente') !== (b.estado === 'pendiente')
+      ? (a.estado === 'pendiente' ? -1 : 1)
+      : (a.creado_en < b.creado_en ? 1 : -1));
+
+  cont.innerHTML = orden.map(function (x) {
+    const pendiente = x.estado === 'pendiente';
+    const clase = { pendiente: 'pendiente', aprobada: 'lista', rechazada: 'rechazada', anulada: 'revision' }[x.estado];
+    let acciones = '';
+    if (pendiente) {
+      acciones = '<button class="btn primario" onclick="resolverVacaciones(\'' + x.id + '\', \'aprobada\')">Aprobar</button>' +
+                 '<button class="btn peligro" onclick="resolverVacaciones(\'' + x.id + '\', \'rechazada\')">Rechazar</button>';
+    } else if (x.estado === 'aprobada') {
+      acciones = '<button class="btn peligro" onclick="resolverVacaciones(\'' + x.id + '\', \'anulada\')">Anular</button>';
+    }
+
+    let rastro = '';
+    if (x.resuelto_en) {
+      rastro += (x.estado === 'rechazada' ? 'Rechazada ' : 'Aprobada ') + esc(fechaHoraGT(x.resuelto_en)) +
+                (x.resuelto_por ? ' por ' + esc(x.resuelto_por) : '');
+    }
+    if (x.anulada_en) {
+      rastro += (rastro ? '<br>' : '') + 'Anulada ' + esc(fechaHoraGT(x.anulada_en)) +
+                (x.anulada_por ? ' por ' + esc(x.anulada_por) : '');
+    }
+    if (x.motivo) rastro += ' — ' + esc(x.motivo);
+
+    return '<div class="tarjeta' + (pendiente ? ' marcada' : '') +
+             (x.estado === 'rechazada' || x.estado === 'anulada' ? ' anulada' : '') + '">' +
+      '<div class="tarjeta-hdr">' +
+        '<span class="tarjeta-fecha">' + esc(fechaHoraGT(x.creado_en)) + '</span>' +
+        '<span class="etiqueta ' + clase + '">' + esc(x.estado) + '</span>' +
+        '<span class="tarjeta-tit">' + esc(nombreDe[x.trabajador_id] || '(trabajador eliminado)') +
+          ' · ' + esc(dias(Number(x.total))) + '</span>' +
+        '<span class="tarjeta-acc">' + acciones + '</span>' +
+      '</div>' +
+      '<div class="dias-lista">' + esc((x.dias || []).map(f =>
+          CALENDARIO.corta(f) + (vacFeriadosAdm[f] && vacFeriadosAdm[f].medio_dia ? ' (½)' : '')).join('  ·  ')) +
+      '</div>' +
+      (x.notas ? '<div class="notas-txt">' + esc(x.notas) + '</div>' : '') +
+      (rastro ? '<div class="resuelto-txt">' + rastro + '</div>' : '') +
+      '</div>';
+  }).join('');
+}
+
+/**
+ * pendiente -> aprobada | rechazada; aprobada -> anulada.
+ * El filtro por estado de origen evita pisar una decision que tomo otro
+ * administrador en otra pestaña mientras tanto.
+ */
+async function resolverVacaciones(id, estado) {
+  let motivo = null;
+  if (estado === 'rechazada' || estado === 'anulada') {
+    motivo = prompt(estado === 'rechazada'
+      ? 'Rechazar la solicitud: los días vuelven al saldo del trabajador.\n\nMotivo (opcional):'
+      : 'Anular estas vacaciones ya aprobadas: los días vuelven al saldo y dejan de verse en el kiosko.\n\nMotivo (opcional):');
+    if (motivo === null) return;
+    motivo = motivo.trim().slice(0, 500) || null;
+  }
+
+  const { data: { session } } = await db.auth.getSession();
+  const quien = session ? session.user.email : null;
+  const ahora = new Date().toISOString();
+  const cambios = estado === 'anulada'
+    ? { estado, anulada_en: ahora, anulada_por: quien, motivo }
+    : { estado, resuelto_en: ahora, resuelto_por: quien, motivo };
+
+  const { data, error } = await db.from('solicitudes_vacaciones')
+    .update(cambios)
+    .eq('id', id)
+    .eq('estado', estado === 'anulada' ? 'aprobada' : 'pendiente')
+    .select('id');
+
+  if (error) { alert('No se pudo guardar: ' + error.message); return; }
+  if (!data || !data.length) alert('La solicitud ya había cambiado de estado. Se vuelve a cargar.');
+  cargarVacaciones();
+}
+
+/** Marca de feriado en una celda; la comparten los dos calendarios del panel. */
+function pintarFeriadoEn(f, celda) {
+  const fer = vacFeriadosAdm[f];
+  if (!fer) return;
+  celda.classList.add('feriado');
+  if (fer.medio_dia) celda.classList.add('medio');
+  CALENDARIO.marca(celda, fer.medio_dia ? '½ ' + fer.nombre : fer.nombre);
+  celda.title += ' · ' + fer.nombre;
+}
+
+/* ================= INCIDENCIAS ================= */
+async function cargarIncidencias() {
+  const cont = document.getElementById('lista-incidencias');
+  cont.innerHTML = '<div class="vacio">Consultando...</div>';
+
+  const { data, error } = await db.from('incidencias')
+    .select('*').order('creado_en', { ascending: false }).limit(300);
+  if (error) {
+    cont.innerHTML = '<div class="vacio">No se pudo cargar.<br>' + esc(error.message) + '</div>';
+    return;
+  }
+
+  const filas = data || [];
+  const pendientes = filas.filter(f => f.estado === 'pendiente').length;
+  actualizarChapa('chapa-incidencias', pendientes);
+  document.getElementById('resumen-incidencias').innerHTML =
+    'Incidencias <b>' + filas.length + '</b>' + (pendientes ? ' · Pendientes <b>' + pendientes + '</b>' : '');
+
+  if (!filas.length) {
+    cont.innerHTML = '<div class="vacio">Todavía no hay incidencias reportadas.</div>';
+    return;
+  }
+
+  cont.innerHTML = filas.map(function (f) {
+    const pendiente = f.estado === 'pendiente';
+    const cuando = f.fecha_hasta
+      ? 'Del ' + CALENDARIO.corta(f.fecha_desde) + ' ' + f.fecha_desde.slice(0, 4) +
+        ' al ' + CALENDARIO.corta(f.fecha_hasta) + ' ' + f.fecha_hasta.slice(0, 4)
+      : CALENDARIO.larga(f.fecha_desde) + ' ' + f.fecha_desde.slice(0, 4);
+    const acciones = pendiente
+      ? '<button class="btn primario" onclick="marcarIncidenciaAtendida(\'' + f.id + '\')">Marcar atendida</button>'
+      : '<span class="etiqueta lista">Atendida ' + esc(f.atendida_en ? fechaGT(new Date(f.atendida_en)) : '') + '</span>';
+    return '<div class="tarjeta' + (pendiente ? ' marcada' : '') + '">' +
+      '<div class="tarjeta-hdr">' +
+        '<span class="tarjeta-fecha">Reportada ' + esc(fechaHoraGT(f.creado_en)) + '</span>' +
+        '<span class="etiqueta ' + (pendiente ? 'pendiente' : 'lista') + '">' + esc(f.estado) + '</span>' +
+        '<span class="tarjeta-tit">' + esc(cuando) + '</span>' +
+        '<span class="tarjeta-acc">' + acciones + '</span>' +
+      '</div>' +
+      '<div class="notas-txt" style="margin-top:0;">' + esc(f.detalles) + '</div>' +
+      (f.atendida_por ? '<div class="resuelto-txt">Atendida por ' + esc(f.atendida_por) + '</div>' : '') +
+      '</div>';
+  }).join('');
+}
+
+async function marcarIncidenciaAtendida(id) {
+  const { data: { session } } = await db.auth.getSession();
+  const { error } = await db.from('incidencias').update({
+    estado: 'atendida',
+    atendida_en: new Date().toISOString(),
+    atendida_por: session ? session.user.email : null,
+  }).eq('id', id);
+  if (error) { alert('No se pudo marcar como atendida: ' + error.message); return; }
+  cargarIncidencias();
+}
+
+/* ================= FERIADOS =================
+ * Se tocan en el calendario o se editan en la lista. Lo que se guarda aca lo
+ * ve el kiosko en su calendario de vacaciones, y la Edge Function lo usa para
+ * decidir que dias se pueden pedir.
+ */
+let ferCal = null;
+let ferLista = [];
+let ferElegido = null;
+
+async function abrirFeriados() {
+  if (!ferCal) {
+    ferCal = CALENDARIO.construir(document.getElementById('cal-fer'), {
+      meses: 2,
+      alTocar: elegirFeriado,
+      pintarDia: function (f, celda) {
+        pintarFeriadoEn(f, celda);
+        if (f === ferElegido) celda.classList.add('sel');
+      },
+    });
+  }
+  await recargarFeriados();
+}
+
+async function recargarFeriados() {
+  try {
+    ferLista = await leerFeriadosAdm();
+  } catch (e) {
+    document.getElementById('lista-feriados').innerHTML =
+      '<div class="vacio">No se pudo cargar.<br>' + esc(e.message) + '</div>';
+    return;
+  }
+  ferCal.refrescar();
+  if (vacCalAdm) vacCalAdm.refrescar();
+  pintarListaFeriados();
+}
+
+function elegirFeriado(f) {
+  ferElegido = f;
+  const fer = vacFeriadosAdm[f];
+  document.getElementById('fer-fecha').value = f;
+  document.getElementById('fer-nombre').value = fer ? fer.nombre : '';
+  document.getElementById('fer-medio').checked = fer ? fer.medio_dia : false;
+  document.getElementById('btn-borrar-fer').style.display = fer ? 'inline-block' : 'none';
+  document.getElementById('fer-msg').textContent = fer
+    ? 'Editando ' + CALENDARIO.larga(f) + '.'
+    : 'Nuevo feriado el ' + CALENDARIO.larga(f) + '.';
+  ferCal.refrescar();
+  document.getElementById('fer-nombre').focus();
+}
+
+function editarFeriado(f) {
+  ferCal.irA(f.slice(0, 7));
+  elegirFeriado(f);
+}
+
+async function guardarFeriado() {
+  const fecha = document.getElementById('fer-fecha').value;
+  const nombre = document.getElementById('fer-nombre').value.trim();
+  const msg = document.getElementById('fer-msg');
+  if (!fecha) { msg.textContent = 'Elegí la fecha.'; return; }
+  if (!nombre) { msg.textContent = 'Poné el nombre del feriado.'; return; }
+
+  const { data: { session } } = await db.auth.getSession();
+  const { error } = await db.from('feriados').upsert({
+    fecha,
+    nombre: nombre.slice(0, 120),
+    medio_dia: document.getElementById('fer-medio').checked,
+    actualizado_en: new Date().toISOString(),
+    actualizado_por: session ? session.user.email : null,
+  }, { onConflict: 'fecha' });
+
+  if (error) { msg.textContent = 'No se pudo guardar: ' + error.message; return; }
+  msg.textContent = 'Guardado: ' + CALENDARIO.larga(fecha) + '.';
+  ferElegido = fecha;
+  document.getElementById('btn-borrar-fer').style.display = 'inline-block';
+  await recargarFeriados();
+}
+
+async function borrarFeriado(fechaLista) {
+  const fecha = fechaLista || document.getElementById('fer-fecha').value;
+  const fer = vacFeriadosAdm[fecha];
+  if (!fer) return;
+  if (!confirm('¿Borrar "' + fer.nombre + '" del ' + CALENDARIO.larga(fecha) + '?\n\n' +
+               'Ese día vuelve a ser hábil en el calendario de vacaciones.')) return;
+
+  const { error } = await db.from('feriados').delete().eq('fecha', fecha);
+  if (error) { alert('No se pudo borrar: ' + error.message); return; }
+  if (fecha === document.getElementById('fer-fecha').value) {
+    document.getElementById('fer-nombre').value = '';
+    document.getElementById('fer-medio').checked = false;
+    document.getElementById('btn-borrar-fer').style.display = 'none';
+    document.getElementById('fer-msg').textContent = 'Borrado.';
+  }
+  await recargarFeriados();
+}
+
+function pintarListaFeriados() {
+  const cont = document.getElementById('lista-feriados');
+  const hoy = CALENDARIO.hoyGT();
+  // Del periodo actual en adelante: lo viejo ya no cambia nada.
+  const desde = CALENDARIO.limitesPeriodo(CALENDARIO.periodoDe(hoy)).inicio;
+  const lista = ferLista.filter(f => f.fecha >= desde);
+  if (!lista.length) {
+    cont.innerHTML = '<div class="vacio">No hay feriados cargados del período actual en adelante.</div>';
+    return;
+  }
+  const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+  let anio = null, html = '';
+  lista.forEach(function (f) {
+    const a = f.fecha.slice(0, 4);
+    if (a !== anio) { anio = a; html += '<div class="fer-anio">' + a + '</div>'; }
+    html += '<div class="fer-fila"' + (f.fecha < hoy ? ' style="opacity:.45;"' : '') + '>' +
+      '<span>' + esc(CALENDARIO.corta(f.fecha)) + '</span>' +
+      '<span class="dim">' + DIAS[CALENDARIO.diaSemana(f.fecha)] + '</span>' +
+      '<span>' + esc(f.nombre) + (f.medio_dia ? ' <span class="dim">· medio día</span>' : '') + '</span>' +
+      '<span class="tarjeta-acc">' +
+        '<button class="btn" onclick="editarFeriado(\'' + f.fecha + '\')">Editar</button>' +
+        '<button class="btn peligro" onclick="borrarFeriado(\'' + f.fecha + '\')">Borrar</button>' +
+      '</span></div>';
+  });
+  cont.innerHTML = html;
+}
+
 /**
  * La chapa roja en la pestaña avisa que hay algo esperando. Sin esto habría que
  * entrar a cada pestaña para descubrir que quedó una bandera sin bajar.
@@ -1173,14 +1682,20 @@ function actualizarChapa(id, cantidad) {
 
 /** Cuenta pendientes al entrar, sin abrir cada pestaña. */
 async function contarPendientes() {
-  const [act, ins] = await Promise.all([
+  const [act, ins, vac, inc] = await Promise.all([
     db.from('registros_actividad').select('id', { count: 'exact', head: true })
       .eq('requiere_revision', true).is('revisado_en', null).is('anulado_en', null),
     db.from('solicitudes_insumos').select('id', { count: 'exact', head: true })
       .eq('estado', 'pendiente'),
+    db.from('solicitudes_vacaciones').select('id', { count: 'exact', head: true })
+      .eq('estado', 'pendiente'),
+    db.from('incidencias').select('id', { count: 'exact', head: true })
+      .eq('estado', 'pendiente'),
   ]);
   actualizarChapa('chapa-actividad', act.count || 0);
   actualizarChapa('chapa-insumos', ins.count || 0);
+  actualizarChapa('chapa-vacaciones', vac.count || 0);
+  actualizarChapa('chapa-incidencias', inc.count || 0);
 }
 
 /* ---------- Arranque ---------- */
