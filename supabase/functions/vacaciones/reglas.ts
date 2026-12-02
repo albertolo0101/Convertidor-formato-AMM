@@ -8,25 +8,48 @@
 // pero lo que se acepta o se rechaza se decide aca.
 //
 // Las reglas:
-//   - 15 dias habiles por periodo.
-//   - El periodo arranca el 2 de octubre y termina el 1 de octubre del año
-//     siguiente. El "periodo 2026" va del 2026-10-02 al 2027-10-01.
+//   - 15 dias habiles por AÑO CALENDARIO. El saldo se reinicia el 1 de enero:
+//     el "periodo 2026" va del 2026-01-01 al 2026-12-31 y su etiqueta es "2026".
 //   - Dia habil = lunes a viernes que no sea feriado. Un feriado de medio dia
 //     (24 y 31 de diciembre) cuesta medio dia de vacaciones.
-//   - Cuentan contra el saldo las solicitudes PENDIENTES y las APROBADAS: si no
-//     se contaran las pendientes, alguien podria pedir 15 dias tres veces antes
-//     de que el administrador apruebe la primera.
-//   - Una solicitud que cruza el 2 de octubre se descuenta de cada periodo por
+//   - Cuentan contra el saldo las solicitudes de VACACIONES PENDIENTES y las
+//     APROBADAS: si no se contaran las pendientes, alguien podria pedir 15 dias
+//     tres veces antes de que el administrador apruebe la primera.
+//   - Una solicitud que cruza el 1 de enero se descuenta de cada año por
 //     separado.
+//   - Se aceptan fechas retroactivas (ver `primeraFechaPermitida`).
+//   - Tipo "falta_justificada" (causa obligatoria: IGSS o enfermedad): mismo
+//     flujo y mismas fechas, pero NO descuenta del saldo de 15 dias.
+//
+// NOTA DE ORIGEN (2026-12-02). POR QUE: el operador cambio las reglas de
+// vacaciones: año calendario en vez de 2-oct a 1-oct, dias retroactivos solo
+// para llevar el control, y una nueva "falta justificada". CUANDO: 2026-12-02.
+// COMO: el periodo pasa a ser el año (periodoDe/limitesPeriodo), el tope hacia
+// atras sale de `primeraFechaPermitida`, y tipo/causa se validan aca con lista
+// cerrada porque el endpoint es publico.
 
 export const DIAS_POR_PERIODO = 15;
-// Mes y dia en que arranca cada periodo, como texto "MM-DD" para comparar.
-export const INICIO_PERIODO = "10-02";
 // Hasta cuantos dias adelante se puede pedir. Alcanza para planificar el
 // periodo siguiente entero sin aceptar fechas absurdas por el endpoint publico.
 export const MAX_DIAS_ADELANTE = 400;
 // Tope por solicitud: dos periodos completos de dias habiles, con margen.
 export const MAX_DIAS_SOLICITUD = 30;
+
+export const TIPOS = ["vacaciones", "falta_justificada"] as const;
+export const CAUSAS = ["igss", "enfermedad"] as const;
+export type Tipo = typeof TIPOS[number];
+export type Causa = typeof CAUSAS[number];
+
+/**
+ * INTERPRETACION de la cabeza (2026-12-02): el operador pidio poder elegir dias
+ * ya tomados "solo para llevar el control" sin decir hasta cuando. Se acepta
+ * desde el 1 de enero del AÑO ANTERIOR al actual: alcanza para cerrar el
+ * control del año pasado y no deja inventar historia de hace años por el
+ * endpoint publico. Para cambiarlo, es lo unico que hay que tocar.
+ */
+export function primeraFechaPermitida(hoy: string): string {
+  return `${Number(hoy.slice(0, 4)) - 1}-01-01`;
+}
 
 export type Feriado = { fecha: string; nombre: string; medio_dia: boolean };
 export type Saldo = {
@@ -63,19 +86,13 @@ export function diaSemana(f: string): number {
   return (aUTC(f).getUTCDay() + 6) % 7;
 }
 
-/** Año en que arranco el periodo al que pertenece la fecha. */
+/** Periodo de la fecha: el año calendario (2026-12-02: antes era 2-oct a 1-oct). */
 export function periodoDe(f: string): number {
-  const anio = Number(f.slice(0, 4));
-  return f.slice(5) >= INICIO_PERIODO ? anio : anio - 1;
+  return Number(f.slice(0, 4));
 }
 
 export function limitesPeriodo(anio: number) {
-  return {
-    anio,
-    inicio: `${anio}-${INICIO_PERIODO}`,
-    fin: sumarDias(`${anio + 1}-${INICIO_PERIODO}`, -1),
-    etiqueta: `${anio}–${anio + 1}`,
-  };
+  return { anio, inicio: `${anio}-01-01`, fin: `${anio}-12-31`, etiqueta: String(anio) };
 }
 
 /**
@@ -118,8 +135,14 @@ function legible(f: string): string {
 /**
  * Valida una solicitud. Devuelve { error } o el detalle por periodo.
  *
- * `ocupados` son los dias que el trabajador ya tiene pedidos o aprobados;
- * `usados` lo que ya consumio en cada periodo (pendiente + aprobado).
+ * `ocupados` son los dias que el trabajador ya tiene pedidos o aprobados, de
+ * CUALQUIER tipo: asi un dia no puede estar a la vez en vacaciones y en una
+ * falta justificada (ni repetido). `usados` es lo que ya consumio de saldo en
+ * cada periodo: SOLO vacaciones (pendiente + aprobado), nunca faltas.
+ *
+ * `total` de una falta justificada = sus dias habiles (con el medio dia de los
+ * feriados de medio dia), igual que en vacaciones, para que la columna
+ * `total > 0` siga valiendo; no se suma a ningun saldo (`saldos` va vacio).
  */
 export function validarSolicitud(args: {
   dias: unknown;
@@ -127,8 +150,22 @@ export function validarSolicitud(args: {
   feriados: Map<string, Feriado>;
   ocupados: Set<string>;
   usados: Map<number, number>;
-}): { error: string } | { dias: string[]; total: number; saldos: Saldo[] } {
+  tipo?: unknown;    // ausente = "vacaciones" (compatibilidad con el kiosko anterior)
+  causa?: unknown;
+}): { error: string } | { tipo: Tipo; causa: Causa | null; dias: string[]; total: number; saldos: Saldo[] } {
   const { hoy, feriados, ocupados, usados } = args;
+
+  const tipo = args.tipo === undefined || args.tipo === null ? "vacaciones" : args.tipo;
+  if (!(TIPOS as readonly unknown[]).includes(tipo)) return { error: "Tipo de solicitud inválido" };
+  let causa: Causa | null = null;
+  if (tipo === "falta_justificada") {
+    if (!(CAUSAS as readonly unknown[]).includes(args.causa)) {
+      return { error: "Elegí la causa de la falta: IGSS o enfermedad" };
+    }
+    causa = args.causa as Causa;
+  } else if (args.causa !== undefined && args.causa !== null && args.causa !== "") {
+    return { error: "La causa sólo aplica a las faltas justificadas" };
+  }
 
   if (!Array.isArray(args.dias) || !args.dias.length) {
     return { error: "Elegí al menos un día en el calendario" };
@@ -142,9 +179,12 @@ export function validarSolicitud(args: {
 
   const dias = [...new Set(args.dias as string[])].sort();
   const limite = sumarDias(hoy, MAX_DIAS_ADELANTE);
+  const primera = primeraFechaPermitida(hoy);
 
   for (const f of dias) {
-    if (f < hoy) return { error: `El ${legible(f)} ya pasó` };
+    if (f < primera) {
+      return { error: `El ${legible(f)} es demasiado antiguo: se aceptan fechas desde el ${legible(primera)}` };
+    }
     if (f > limite) return { error: `El ${legible(f)} está demasiado lejos para pedirlo hoy` };
     if (costoDia(f, feriados) === 0) {
       const fer = feriados.get(f);
@@ -160,6 +200,10 @@ export function validarSolicitud(args: {
   }
 
   const pedidos = usadosPorPeriodo(dias, feriados);
+  const total = [...pedidos.values()].reduce((s, n) => s + n, 0);
+  // Una falta justificada no toca el saldo de vacaciones.
+  if (tipo === "falta_justificada") return { tipo, causa, dias, total, saldos: [] };
+
   const saldos: Saldo[] = [];
   for (const [periodo, cuanto] of [...pedidos].sort((a, b) => a[0] - b[0])) {
     const ya = usados.get(periodo) ?? 0;
@@ -180,8 +224,7 @@ export function validarSolicitud(args: {
     });
   }
 
-  const total = [...pedidos.values()].reduce((s, n) => s + n, 0);
-  return { dias, total, saldos };
+  return { tipo: tipo as Tipo, causa, dias, total, saldos };
 }
 
 /**

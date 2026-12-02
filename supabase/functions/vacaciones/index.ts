@@ -4,38 +4,51 @@
 // verify_jwt = false, igual que `marcar`.
 //
 // GET  -> el calendario que se muestra al abrir el modulo: feriados y los dias
-//         de vacaciones YA APROBADOS, con la inicial de quien los toma.
-//         Expone solo fecha + inicial. Nunca nombres completos, codigos, ids,
-//         solicitudes pendientes ni rechazadas, ni las notas.
+//         de solicitudes PENDIENTES y APROBADAS, con la inicial de quien las
+//         tiene y el estado. Expone solo fecha + inicial + estado. Nunca
+//         nombres completos, codigos, ids, rechazadas ni anuladas, ni las notas,
+//         y NUNCA el tipo ni la causa: una falta justificada (IGSS/enfermedad)
+//         es dato de salud y se ve igual que unas vacaciones. Tipo y causa
+//         solo los ve el panel admin (RLS).
 //
-// POST { codigo, dias: ["YYYY-MM-DD", ...], notas? }
+// POST { codigo, dias: ["YYYY-MM-DD", ...], notas?, tipo?, causa? }
+//      tipo: "vacaciones" (por defecto) | "falta_justificada" (lista cerrada).
+//      causa: "igss" | "enfermedad"; obligatoria si y solo si es falta.
 //      -> crea una solicitud PENDIENTE que el administrador aprueba en el panel.
+//      Se aceptan fechas retroactivas (reglas.ts: primeraFechaPermitida).
+//      La falta justificada no descuenta del saldo de 15 dias.
 //      El codigo de 4 digitos identifica al trabajador. Como este endpoint
 //      confirma si un codigo existe, comparte el freno de fuerza bruta de
 //      `marcar` (misma tabla intentos_fallidos, misma IP): sin eso seria una
 //      segunda puerta para adivinar codigos.
 //
-//  -> 200 { ok, nombre, dias, total, saldos: [{ etiqueta, pedidos, usados, disponibles }] }
+//  -> 200 { ok, id, nombre, tipo, dias, total, saldos: [{ etiqueta, pedidos, usados, disponibles }] }
+//         (saldos va vacio en una falta justificada; la causa nunca se devuelve)
 //  -> 400 { ok: false, error }   solicitud invalida (el mensaje se muestra tal cual)
 //  -> 401 { ok: false, error }   codigo no reconocido
 //  -> 429 { ok: false, error }   demasiados intentos
 //
 // Las reglas (periodo, dias habiles, saldo) viven en ./reglas.ts. Son DOS
 // archivos al desplegar.
+//
+// NOTA DE ORIGEN (2026-12-02). POR QUE: reglas nuevas del operador (año
+// calendario, retroactivos, falta justificada) y el calendario del kiosko ahora
+// distingue solo por estado (solicitud / aprobada). CUANDO: 2026-12-02.
+// COMO: GET suma las pendientes con su estado y baja el limite hacia atras;
+// POST recibe tipo/causa, valida con lista cerrada en reglas.ts, y solo las
+// solicitudes de vacaciones cuentan para el saldo. Requiere las columnas
+// tipo/causa de supabase/instalacion.sql.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   asignarIniciales, DIAS_POR_PERIODO, type Feriado, limitesPeriodo, MAX_DIAS_ADELANTE,
-  periodoDe, sumarDias, usadosPorPeriodo, validarSolicitud,
+  periodoDe, primeraFechaPermitida, sumarDias, usadosPorPeriodo, validarSolicitud,
 } from "./reglas.ts";
 
 const TZ = "America/Guatemala";
 const MAX_INTENTOS = 10;
 const VENTANA_INTENTOS_MIN = 10;
 const MAX_NOTAS = 500;
-// Cuanto hacia atras devuelve el calendario: lo justo para que el mes en curso
-// y el anterior se vean completos.
-const DIAS_ATRAS_CALENDARIO = 70;
 
 const ORIGENES_PERMITIDOS = [
   "https://gravitas-mantenimiento.alberto-175.workers.dev",
@@ -97,7 +110,8 @@ Deno.serve(async (req: Request) => {
 
   // ------------------------------------------------------------- calendario
   if (req.method === "GET") {
-    const desde = sumarDias(hoy, -DIAS_ATRAS_CALENDARIO);
+    // Hacia atras: hasta donde se aceptan solicitudes retroactivas.
+    const desde = primeraFechaPermitida(hoy);
     const hasta = sumarDias(hoy, MAX_DIAS_ADELANTE);
 
     let feriados: Feriado[];
@@ -107,23 +121,25 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, error: "No se pudo leer el calendario" }, 500);
     }
 
-    // Solo las APROBADAS. Una pendiente todavia no es una ausencia, y una
-    // rechazada no le importa a nadie mas que al que la pidio.
-    const { data: aprobadas, error } = await db
+    // PENDIENTES y APROBADAS (el calendario las pinta con distinto color). Una
+    // rechazada o anulada no le importa a nadie mas que al que la pidio. Se
+    // selecciona solo trabajador, dias y estado: tipo y causa no salen de aca.
+    // Una solicitud se crea a lo sumo MAX_DIAS_ADELANTE dias antes de su fecha.
+    const { data: abiertas, error } = await db
       .from("solicitudes_vacaciones")
-      .select("trabajador_id, dias")
-      .eq("estado", "aprobada")
-      .gte("creado_en", new Date(Date.now() - 800 * 86400_000).toISOString());
+      .select("trabajador_id, dias, estado")
+      .in("estado", ["pendiente", "aprobada"])
+      .gte("creado_en", `${sumarDias(desde, -(MAX_DIAS_ADELANTE + 1))}T00:00:00Z`);
     if (error) return json({ ok: false, error: "No se pudo leer el calendario" }, 500);
 
     const { data: trabajadores } = await db.from("trabajadores").select("id, nombre");
     const iniciales = asignarIniciales(trabajadores ?? []);
 
-    const vacaciones: { fecha: string; iniciales: string }[] = [];
-    (aprobadas ?? []).forEach((s: { trabajador_id: string; dias: string[] }) => {
+    const vacaciones: { fecha: string; iniciales: string; estado: string }[] = [];
+    (abiertas ?? []).forEach((s: { trabajador_id: string; dias: string[]; estado: string }) => {
       (s.dias ?? []).forEach((f) => {
         if (f >= desde && f <= hasta) {
-          vacaciones.push({ fecha: f, iniciales: iniciales[s.trabajador_id] ?? "?" });
+          vacaciones.push({ fecha: f, iniciales: iniciales[s.trabajador_id] ?? "?", estado: s.estado });
         }
       });
     });
@@ -133,6 +149,7 @@ Deno.serve(async (req: Request) => {
     return json({
       ok: true,
       hoy,
+      desde,
       hasta,
       dias_por_periodo: DIAS_POR_PERIODO,
       periodo,
@@ -144,7 +161,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ ok: false, error: "Metodo no permitido" }, 405);
 
   // -------------------------------------------------------------- solicitud
-  let body: { codigo?: unknown; dias?: unknown; notas?: unknown };
+  let body: { codigo?: unknown; dias?: unknown; notas?: unknown; tipo?: unknown; causa?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -184,22 +201,29 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "Código no reconocido" }, 401);
   }
 
-  // Lo que el trabajador ya tiene pedido o aprobado. Solo importa lo del
-  // periodo actual en adelante: una solicitud nueva nunca toca uno anterior.
+  // Lo que el trabajador ya tiene pedido o aprobado. Importa desde donde se
+  // aceptan fechas retroactivas. `ocupados` junta TODOS los tipos (un dia no
+  // puede estar en vacaciones y en una falta); el saldo solo cuenta vacaciones.
+  const primera = primeraFechaPermitida(hoy);
   const { data: previas, error: errPrevias } = await db
     .from("solicitudes_vacaciones")
-    .select("dias")
+    .select("dias, tipo")
     .eq("trabajador_id", trabajador.id)
     .in("estado", ["pendiente", "aprobada"]);
   if (errPrevias) return json({ ok: false, error: "No se pudo leer tu saldo" }, 500);
 
-  const diasPrevios = (previas ?? [])
-    .flatMap((s: { dias: string[] }) => s.dias ?? [])
-    .filter((f: string) => f >= periodo.inicio);
+  const previasDias = (previas ?? []) as { dias: string[]; tipo: string }[];
+  const diasPrevios = previasDias
+    .flatMap((s) => s.dias ?? [])
+    .filter((f) => f >= primera);
+  const diasVacaciones = previasDias
+    .filter((s) => s.tipo === "vacaciones")
+    .flatMap((s) => s.dias ?? [])
+    .filter((f) => f >= primera);
 
   let feriados: Feriado[];
   try {
-    feriados = await leerFeriados(db, periodo.inicio, sumarDias(hoy, MAX_DIAS_ADELANTE + 366));
+    feriados = await leerFeriados(db, primera, sumarDias(hoy, MAX_DIAS_ADELANTE + 366));
   } catch {
     return json({ ok: false, error: "No se pudo leer el calendario" }, 500);
   }
@@ -210,7 +234,9 @@ Deno.serve(async (req: Request) => {
     hoy,
     feriados: mapaFeriados,
     ocupados: new Set(diasPrevios),
-    usados: usadosPorPeriodo(diasPrevios, mapaFeriados),
+    usados: usadosPorPeriodo(diasVacaciones, mapaFeriados),
+    tipo: body.tipo,
+    causa: body.causa,
   });
   if ("error" in r) return json({ ok: false, error: r.error }, 400);
 
@@ -220,6 +246,8 @@ Deno.serve(async (req: Request) => {
     .from("solicitudes_vacaciones")
     .insert({
       trabajador_id: trabajador.id,
+      tipo: r.tipo,
+      causa: r.causa,
       dias: r.dias,
       total: r.total,
       notas: notas || null,
@@ -239,6 +267,7 @@ Deno.serve(async (req: Request) => {
     ok: true,
     id: data.id,
     nombre: trabajador.nombre,
+    tipo: r.tipo,
     dias: r.dias.length,
     total: r.total,
     saldos: r.saldos.map(({ etiqueta, pedidos, usados, disponibles }) =>

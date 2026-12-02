@@ -241,6 +241,13 @@ textarea{resize:vertical;min-height:72px;line-height:1.6;}
 /* ---------- Vacaciones ---------- */
 /* El calendario lo dibuja calendario.js, que inyecta su propio CSS. */
 #cal-vac{--cal-celda:52px;}
+/* Se pueden pedir dias ya pasados (control retroactivo): no se atenuan. */
+#cal-vac .cal-dia.pasado{opacity:.8;}
+.vac-opciones{display:flex;gap:9px;flex-wrap:wrap;}
+.vac-opcion{background:transparent;border:1px solid var(--border2);color:var(--dim);
+  padding:12px 18px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;
+  text-transform:uppercase;cursor:pointer;}
+.vac-opcion.activa{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.1);}
 .cal-leyenda{gap:18px;}
 .cal-leyenda i{display:inline-block;width:16px;height:12px;margin-right:6px;vertical-align:middle;
   border:1px solid var(--border2);}
@@ -289,7 +296,7 @@ textarea{resize:vertical;min-height:72px;line-height:1.6;}
       <button class="modulo" onclick="abrirActividad()">Registro<br>de actividad</button>
       <button class="modulo" onclick="abrirVisitas()">Visitas</button>
       <button class="modulo" onclick="abrirPlanificacion()">Planificación</button>
-      <button class="modulo" onclick="abrirVacaciones()">Solicitud de<br>vacaciones</button>
+      <button class="modulo" onclick="abrirVacaciones()">Vacaciones y<br>faltas</button>
       <button class="modulo" onclick="abrirIncidencias()">Reporte de<br>incidencia</button>
     </div>
   </div>
@@ -451,22 +458,43 @@ textarea{resize:vertical;min-height:72px;line-height:1.6;}
   <!-- ============ Vacaciones ============ -->
   <div class="pantalla forma" id="p-vacaciones">
     <div class="forma-hdr">
-      <h2>Solicitud de vacaciones</h2>
+      <h2>Vacaciones y faltas justificadas</h2>
       <span class="plan-estado" id="vac-estado"></span>
       <button class="btn-volver" style="margin-left:0;" onclick="reiniciar()">Cancelar</button>
     </div>
 
+    <!-- NOTA DE ORIGEN (2026-12-02). POR QUE: el operador pidio la "falta
+         justificada" (IGSS o enfermedad) en la misma pestaña de vacaciones.
+         CUANDO: 2026-12-02. COMO: dos botones de tipo y, si es falta, dos de
+         causa (obligatoria); viajan como tipo/causa en el POST y el servidor los
+         valida. El calendario no distingue tipo: la causa es dato de salud. -->
     <div class="bloque">
-      <div class="bloque-lbl">Tocá los días que querés pedir</div>
+      <div class="bloque-lbl">¿Qué querés pedir?</div>
+      <div class="vac-opciones" id="vac-tipos">
+        <button type="button" class="vac-opcion activa" data-tipo="vacaciones" onclick="elegirTipoVac('vacaciones')">Vacaciones</button>
+        <button type="button" class="vac-opcion" data-tipo="falta_justificada" onclick="elegirTipoVac('falta_justificada')">Falta justificada</button>
+      </div>
+      <div id="vac-causas-caja" style="display:none;margin-top:12px;">
+        <div class="bloque-lbl">Causa de la falta (obligatoria)</div>
+        <div class="vac-opciones" id="vac-causas">
+          <button type="button" class="vac-opcion" data-causa="igss" onclick="elegirCausaVac('igss')">IGSS</button>
+          <button type="button" class="vac-opcion" data-causa="enfermedad" onclick="elegirCausaVac('enfermedad')">Enfermedad</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bloque">
+      <div class="bloque-lbl">Tocá los días (pueden ser días ya pasados, para llevar el control)</div>
       <div id="cal-vac"></div>
       <div class="mapa-pie cal-leyenda">
         <span><i style="background:rgba(0,229,255,.22);border-color:var(--accent);"></i>tu selección</span>
         <span><i style="background:rgba(255,209,102,.13);border-color:rgba(255,209,102,.55);"></i>feriado o asueto</span>
-        <span><i style="background:var(--green);border-color:var(--green);"></i>vacaciones aprobadas (inicial)</span>
+        <span><i style="background:transparent;border:1px dashed #ff9f43;"></i>solicitud pendiente (inicial)</span>
+        <span><i style="background:var(--green);border-color:var(--green);"></i>aprobada (inicial)</span>
       </div>
       <div class="mapa-pie">
         <span>Días: <b id="vac-cuenta">0</b></span>
-        <span id="vac-periodo">15 días hábiles por período · el período se reinicia el 2 de octubre</span>
+        <span id="vac-periodo">15 días hábiles de vacaciones por año · el saldo se reinicia el 1 de enero</span>
         <button class="btn-limpiar" onclick="limpiarVacaciones()">Limpiar</button>
       </div>
       <div class="vac-feriados" id="vac-feriados"></div>
@@ -1436,8 +1464,15 @@ function abrirPlanificacion() {
  * de todos, con la inicial de cada uno: asi se ve de un vistazo que dias no se
  * trabaja y quien falta, antes de elegir.
  *
- * Las reglas que mandan (15 dias por periodo, periodo desde el 2 de octubre,
- * solo dias habiles) las aplica la Edge Function. Aca solo se apagan los dias
+ * NOTA DE ORIGEN (2026-12-02). POR QUE: el operador cambio las reglas: año
+ * calendario, dias retroactivos solo para control, "falta justificada" (IGSS o
+ * enfermedad) en esta misma pantalla, y el calendario distingue solo por estado
+ * (pendiente / aprobada), no por tipo. CUANDO: 2026-12-02. COMO: el GET trae
+ * pendientes y aprobadas con su estado (nunca tipo ni causa); el POST lleva
+ * tipo y causa; se puede elegir desde el 1 de enero del año anterior.
+ *
+ * Las reglas que mandan (15 dias por año, solo dias habiles, retroactivos,
+ * tipo y causa) las aplica la Edge Function. Aca solo se apagan los dias
  * que de seguro no se pueden pedir, para que nadie arme una solicitud
  * imposible y se entere al final.
  *
@@ -1448,7 +1483,9 @@ function abrirPlanificacion() {
 let vacSel = new Set();
 let vacDatos = null;          // ultima respuesta del GET
 let vacFeriados = {};         // fecha -> { nombre, medio_dia }
-let vacAprobadas = {};        // fecha -> ['W', 'D']
+let vacMarcas = {};           // fecha -> { aprob: ['W'], pend: ['D'] }
+let vacTipo = 'vacaciones';   // 'vacaciones' | 'falta_justificada'
+let vacCausa = '';            // 'igss' | 'enfermedad' (solo en falta)
 let vacCodigo = '';
 let vacCal = null;
 
@@ -1456,8 +1493,33 @@ function vacHasta() {
   return (vacDatos && vacDatos.hasta) || CALENDARIO.sumarDias(CALENDARIO.hoyGT(), 400);
 }
 
+// Primer dia que se acepta (retroactivo). Lo decide el servidor; el GET lo trae.
+function vacDesde() {
+  return (vacDatos && vacDatos.desde) || CALENDARIO.primeraFechaPermitida(CALENDARIO.hoyGT());
+}
+
+function elegirTipoVac(tipo) {
+  vacTipo = tipo;
+  if (tipo !== 'falta_justificada') vacCausa = '';
+  pintarOpcionesVac();
+}
+
+function elegirCausaVac(causa) {
+  vacCausa = causa;
+  pintarOpcionesVac();
+}
+
+function pintarOpcionesVac() {
+  document.querySelectorAll('#vac-tipos [data-tipo]').forEach(b =>
+    b.classList.toggle('activa', b.dataset.tipo === vacTipo));
+  document.querySelectorAll('#vac-causas [data-causa]').forEach(b =>
+    b.classList.toggle('activa', b.dataset.causa === vacCausa));
+  document.getElementById('vac-causas-caja').style.display =
+    vacTipo === 'falta_justificada' ? 'block' : 'none';
+}
+
 function vacSeleccionable(f) {
-  return f >= CALENDARIO.hoyGT() && f <= vacHasta() && CALENDARIO.costoDia(f, vacFeriados) > 0;
+  return f >= vacDesde() && f <= vacHasta() && CALENDARIO.costoDia(f, vacFeriados) > 0;
 }
 
 function vacTotal() {
@@ -1472,8 +1534,14 @@ function pintarDiaVac(f, celda) {
     CALENDARIO.marca(celda, fer.medio_dia ? '½ día' : 'Feriado');
     celda.title += ' · ' + fer.nombre;
   }
-  CALENDARIO.chips(celda, vacAprobadas[f]);
-  if (vacAprobadas[f]) celda.title += ' · de vacaciones: ' + vacAprobadas[f].join(', ');
+  // Solo estado: aprobada (verde lleno) o solicitud pendiente (naranja punteado).
+  const m = vacMarcas[f];
+  if (m) {
+    CALENDARIO.chips(celda, m.aprob);
+    CALENDARIO.chips(celda, m.pend, 'pend');
+    celda.title += (m.aprob.length ? ' · aprobadas: ' + m.aprob.join(', ') : '') +
+                   (m.pend.length ? ' · solicitadas: ' + m.pend.join(', ') : '');
+  }
 
   if (!vacSeleccionable(f)) celda.classList.remove('tocable');
   if (vacSel.has(f)) celda.classList.add('sel');
@@ -1533,16 +1601,17 @@ async function cargarCalendarioVac() {
   vacDatos = datos;
   vacFeriados = {};
   (datos.feriados || []).forEach(f => { vacFeriados[f.fecha] = f; });
-  vacAprobadas = {};
+  vacMarcas = {};
   (datos.vacaciones || []).forEach(v => {
-    (vacAprobadas[v.fecha] = vacAprobadas[v.fecha] || []).push(v.iniciales);
+    const d = vacMarcas[v.fecha] = vacMarcas[v.fecha] || { aprob: [], pend: [] };
+    (v.estado === 'aprobada' ? d.aprob : d.pend).push(v.iniciales);
   });
 
   const p = datos.periodo;
   document.getElementById('vac-periodo').textContent =
-    datos.dias_por_periodo + ' días hábiles por período · período actual del ' +
-    CALENDARIO.corta(p.inicio) + ' ' + p.inicio.slice(0, 4) + ' al ' +
-    CALENDARIO.corta(p.fin) + ' ' + p.fin.slice(0, 4);
+    datos.dias_por_periodo + ' días hábiles de vacaciones por año · el saldo de ' + p.etiqueta +
+    ' va del ' + CALENDARIO.corta(p.inicio) + ' al ' + CALENDARIO.corta(p.fin) +
+    ' y se reinicia el 1 de enero';
   estado.textContent = '';
   refrescarVacaciones();
 }
@@ -1550,10 +1619,13 @@ async function cargarCalendarioVac() {
 function abrirVacaciones() {
   vacSel.clear();
   document.getElementById('vac-notas').value = '';
+  vacTipo = 'vacaciones';
+  vacCausa = '';
+  pintarOpcionesVac();
   if (!vacCal) {
     vacCal = CALENDARIO.construir(document.getElementById('cal-vac'), {
       meses: 2,
-      desde: CALENDARIO.hoyGT().slice(0, 7),
+      desde: vacDesde().slice(0, 7),
       hasta: vacHasta().slice(0, 7),
       alTocar: tocarDiaVac,
       pintarDia: pintarDiaVac,
@@ -1579,9 +1651,14 @@ function confirmarVacaciones() {
     mostrarError('Faltan los días', 'Tocá en el calendario los días que querés pedir.', volverACalendario);
     return;
   }
+  if (vacTipo === 'falta_justificada' && !vacCausa) {
+    mostrarError('Falta la causa', 'Elegí si la falta es por IGSS o por enfermedad.', volverACalendario);
+    return;
+  }
   const dias = [...vacSel].sort();
   const total = vacTotal();
   document.getElementById('vac-resumen').innerHTML =
+    (vacTipo === 'falta_justificada' ? 'Falta justificada · ' : '') +
     'Vas a pedir <b>' + CALENDARIO.formatoDias(total) + (total === 1 ? ' día' : ' días') + '</b>:<br>' +
     escHtml(dias.map(CALENDARIO.corta).join(' · '));
   vacCodigo = '';
@@ -1607,7 +1684,9 @@ async function enviarVacaciones() {
     codigo: vacCodigo,
     dias: [...vacSel].sort(),
     notas: document.getElementById('vac-notas').value.trim(),
+    tipo: vacTipo,
   };
+  if (vacTipo === 'falta_justificada') cuerpo.causa = vacCausa;
   vacCodigo = '';
 
   let resp, datos;

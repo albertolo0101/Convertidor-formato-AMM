@@ -265,14 +265,29 @@ input[type=date]{color-scheme:dark;}
       <button class="pestana" data-seccion="revision">Revisión</button>
       <button class="pestana" data-seccion="insumos">Insumos<span class="chapa" id="chapa-insumos" style="display:none;"></span></button>
       <button class="pestana" data-seccion="visitas">Visitas</button>
-      <button class="pestana" data-seccion="vacaciones">Vacaciones<span class="chapa" id="chapa-vacaciones" style="display:none;"></span></button>
+      <button class="pestana" data-seccion="vacaciones">Vacaciones y faltas<span class="chapa" id="chapa-vacaciones" style="display:none;"></span></button>
       <button class="pestana" data-seccion="incidencias">Incidencias<span class="chapa" id="chapa-incidencias" style="display:none;"></span></button>
       <button class="pestana" data-seccion="feriados">Feriados</button>
     </div>
 
     <!-- ============ Vacaciones ============ -->
     <div class="seccion" id="s-vacaciones">
+      <!-- NOTA DE ORIGEN (2026-12-02). POR QUE: el operador pidio aprobar las
+           faltas justificadas (IGSS o enfermedad) en el panel. CUANDO:
+           2026-12-02. COMO: misma pestaña y misma tabla, con un filtro por tipo
+           y la etiqueta de tipo + causa en cada tarjeta (la causa solo se ve
+           aca, por RLS de admins). Las faltas no entran en los saldos. -->
       <div class="resumen" id="resumen-vac"></div>
+      <div class="controles">
+        <div class="campo">
+          <label for="filtro-vac-tipo">Mostrar</label>
+          <select id="filtro-vac-tipo" onchange="pintarVacaciones()">
+            <option value="">Vacaciones y faltas</option>
+            <option value="vacaciones">Sólo vacaciones</option>
+            <option value="falta_justificada">Sólo faltas justificadas</option>
+          </select>
+        </div>
+      </div>
       <div class="saldos" id="saldos-vac"></div>
       <div class="caja-cal">
         <div id="cal-admin-vac"></div>
@@ -284,11 +299,15 @@ input[type=date]{color-scheme:dark;}
       </div>
       <div id="lista-vac"></div>
       <div class="nota">
-        Cada trabajador tiene 15 días hábiles por período; el período arranca el
-        2 de octubre. Las solicitudes pendientes ya descuentan del saldo, para que
-        nadie pueda pedir de más mientras esperan aprobación. Rechazar o anular
-        devuelve los días. Un feriado de medio día cuesta medio día de vacaciones.<br>
-        En el kiosko solo se ven las aprobadas, con la inicial del trabajador.
+        Cada trabajador tiene 15 días hábiles de vacaciones por año calendario;
+        el saldo se reinicia el 1 de enero. Las solicitudes de vacaciones pendientes
+        ya descuentan del saldo, para que nadie pueda pedir de más mientras esperan
+        aprobación. Rechazar o anular devuelve los días. Un feriado de medio día
+        cuesta medio día de vacaciones. Se aceptan días ya pasados (desde el 1 de
+        enero del año anterior), sólo para llevar el control.<br>
+        Las faltas justificadas (IGSS o enfermedad) se aprueban igual pero no
+        descuentan del saldo. En el kiosko se ven las pendientes (naranja) y las
+        aprobadas (verde) con la inicial del trabajador, sin tipo ni causa.
       </div>
     </div>
 
@@ -1260,6 +1279,11 @@ async function cargarVisitas() {
  * Rechazar y anular devuelven los dias al saldo y guardan quien, cuando y por
  * que: una decision que desaparece sin rastro no sirve como control.
  *
+ * NOTA DE ORIGEN (2026-12-02). POR QUE: periodo = año calendario y nueva
+ * "falta justificada" que no descuenta saldo. CUANDO: 2026-12-02. COMO: los
+ * saldos suman solo tipo 'vacaciones' (una fila vieja sin tipo cuenta como
+ * vacaciones); la lista se filtra por tipo y muestra tipo + causa.
+ *
  * El saldo de aca es para mirar. El que manda es el de la Edge Function
  * 'vacaciones' (reglas.ts), que es la que acepta o rechaza en el kiosko.
  */
@@ -1285,6 +1309,10 @@ function inicialesDe(trabajadores) {
   });
   return out;
 }
+
+const ETIQUETA_TIPO = { vacaciones: 'Vacaciones', falta_justificada: 'Falta justificada' };
+const ETIQUETA_CAUSA = { igss: 'IGSS', enfermedad: 'Enfermedad' };
+const tipoDe = x => x.tipo || 'vacaciones';
 
 function dias(n) { return CALENDARIO.formatoDias(n) + (n === 1 ? ' día' : ' días'); }
 
@@ -1338,9 +1366,11 @@ function pintarVacaciones() {
   vacTrabajadores.forEach(t => { nombreDe[t.id] = t.nombre; });
 
   const pendientes = vacSolicitudes.filter(x => x.estado === 'pendiente');
+  const faltas = vacSolicitudes.filter(x => tipoDe(x) === 'falta_justificada');
   actualizarChapa('chapa-vacaciones', pendientes.length);
   document.getElementById('resumen-vac').innerHTML =
     'Solicitudes <b>' + vacSolicitudes.length + '</b>' +
+    (faltas.length ? ' · Faltas justificadas <b>' + faltas.length + '</b>' : '') +
     (pendientes.length ? ' · Pendientes <b>' + pendientes.length + '</b>' : '');
 
   // --- Saldo de cada trabajador en el periodo actual
@@ -1349,7 +1379,7 @@ function pintarVacaciones() {
   const lim = CALENDARIO.limitesPeriodo(periodo);
   const TOPE = CALENDARIO.DIAS_POR_PERIODO;
   document.getElementById('saldos-vac').innerHTML = vacTrabajadores.filter(t => t.activo).map(function (t) {
-    const suyas = vacSolicitudes.filter(x => x.trabajador_id === t.id);
+    const suyas = vacSolicitudes.filter(x => x.trabajador_id === t.id && tipoDe(x) === 'vacaciones');
     const sumar = (estado, p) => suyas.filter(x => x.estado === estado)
       .reduce((acc, x) => acc + costoEnPeriodo(x, p), 0);
     const aprob = sumar('aprobada', periodo);
@@ -1369,7 +1399,8 @@ function pintarVacaciones() {
       '</div>';
   }).join('');
 
-  // --- Calendario: aprobadas llenas, pendientes punteadas
+  // --- Calendario: aprobadas llenas (verde), pendientes punteadas (naranja).
+  // Mismo criterio que el kiosko: solo estado, sin distinguir el tipo.
   vacPorDia = {};
   vacSolicitudes.forEach(function (x) {
     if (x.estado !== 'aprobada' && x.estado !== 'pendiente') return;
@@ -1403,13 +1434,20 @@ function pintarVacaciones() {
     cont.innerHTML = '<div class="vacio">Todavía no hay solicitudes de vacaciones.</div>';
     return;
   }
-  const orden = vacSolicitudes.slice().sort((a, b) =>
+  const filtroTipo = document.getElementById('filtro-vac-tipo').value;
+  const visibles = vacSolicitudes.filter(x => !filtroTipo || tipoDe(x) === filtroTipo);
+  if (!visibles.length) {
+    cont.innerHTML = '<div class="vacio">No hay solicitudes de ese tipo.</div>';
+    return;
+  }
+  const orden = visibles.slice().sort((a, b) =>
     (a.estado === 'pendiente') !== (b.estado === 'pendiente')
       ? (a.estado === 'pendiente' ? -1 : 1)
       : (a.creado_en < b.creado_en ? 1 : -1));
 
   cont.innerHTML = orden.map(function (x) {
     const pendiente = x.estado === 'pendiente';
+    const esFalta = tipoDe(x) === 'falta_justificada';
     const clase = { pendiente: 'pendiente', aprobada: 'lista', rechazada: 'rechazada', anulada: 'revision' }[x.estado];
     let acciones = '';
     if (pendiente) {
@@ -1435,6 +1473,8 @@ function pintarVacaciones() {
       '<div class="tarjeta-hdr">' +
         '<span class="tarjeta-fecha">' + esc(fechaHoraGT(x.creado_en)) + '</span>' +
         '<span class="etiqueta ' + clase + '">' + esc(x.estado) + '</span>' +
+        '<span class="etiqueta actividad">' + esc(ETIQUETA_TIPO[tipoDe(x)] || tipoDe(x)) +
+          (esFalta && x.causa ? ' · ' + esc(ETIQUETA_CAUSA[x.causa] || x.causa) : '') + '</span>' +
         '<span class="tarjeta-tit">' + esc(nombreDe[x.trabajador_id] || '(trabajador eliminado)') +
           ' · ' + esc(dias(Number(x.total))) + '</span>' +
         '<span class="tarjeta-acc">' + acciones + '</span>' +
@@ -1455,10 +1495,14 @@ function pintarVacaciones() {
  */
 async function resolverVacaciones(id, estado) {
   let motivo = null;
+  const sol = vacSolicitudes.find(x => x.id === id);
+  const falta = !!sol && tipoDe(sol) === 'falta_justificada';
   if (estado === 'rechazada' || estado === 'anulada') {
     motivo = prompt(estado === 'rechazada'
-      ? 'Rechazar la solicitud: los días vuelven al saldo del trabajador.\n\nMotivo (opcional):'
-      : 'Anular estas vacaciones ya aprobadas: los días vuelven al saldo y dejan de verse en el kiosko.\n\nMotivo (opcional):');
+      ? 'Rechazar la solicitud' + (falta ? '.' : ': los días vuelven al saldo del trabajador.') + '\n\nMotivo (opcional):'
+      : 'Anular ' + (falta ? 'esta falta justificada ya aprobada: deja de verse en el kiosko.'
+                          : 'estas vacaciones ya aprobadas: los días vuelven al saldo y dejan de verse en el kiosko.') +
+        '\n\nMotivo (opcional):');
     if (motivo === null) return;
     motivo = motivo.trim().slice(0, 500) || null;
   }

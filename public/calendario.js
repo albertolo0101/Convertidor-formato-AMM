@@ -1,6 +1,12 @@
 /**
  * Gravitas Mantenimiento — calendario mensual.
  *
+ * NOTA DE ORIGEN (2026-12-02). POR QUE: el operador cambio el periodo de
+ * vacaciones a año calendario y pidio que el calendario distinga solo por
+ * ESTADO: solicitud (pendiente, naranja punteado) y aprobada (verde lleno),
+ * sin diferenciar el tipo. CUANDO: 2026-12-02. COMO: periodoDe/limitesPeriodo
+ * por año, `primeraFechaPermitida`, y el color de `.cal-chip.pend`.
+ *
  * Lo comparten el modulo de vacaciones del kiosko y las pestañas de vacaciones
  * y feriados del panel. Igual que mapa.js: dibuja e inyecta su propio CSS; que
  * se pinta en cada dia lo decide la pagina con `pintarDia`.
@@ -23,7 +29,6 @@
   const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
                  'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const INICIO_PERIODO = '10-02';
   const DIAS_POR_PERIODO = 15;
 
   /* ------------------------------------------------------------ fechas */
@@ -40,14 +45,15 @@
       timeZone: 'America/Guatemala', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(new Date());
   }
-  function periodoDe(f) {
-    const a = Number(f.slice(0, 4));
-    return f.slice(5) >= INICIO_PERIODO ? a : a - 1;
-  }
+  // 2026-12-02: el periodo es el AÑO CALENDARIO (antes 2-oct a 1-oct). Mismo
+  // criterio que periodoDe/limitesPeriodo de reglas.ts, que es la que manda.
+  function periodoDe(f) { return Number(f.slice(0, 4)); }
   function limitesPeriodo(a) {
-    return { anio: a, inicio: a + '-' + INICIO_PERIODO,
-             fin: sumarDias((a + 1) + '-' + INICIO_PERIODO, -1), etiqueta: a + '–' + (a + 1) };
+    return { anio: a, inicio: a + '-01-01', fin: a + '-12-31', etiqueta: String(a) };
   }
+  // Desde cuando se aceptan fechas retroactivas: 1 de enero del año anterior.
+  // Misma regla que primeraFechaPermitida de reglas.ts.
+  function primeraFechaPermitida(hoy) { return (Number(hoy.slice(0, 4)) - 1) + '-01-01'; }
   /** 1 dia habil · 0.5 feriado de medio dia · 0 fin de semana o feriado. */
   function costoDia(f, feriados) {
     if (diaSemana(f) >= 5) return 0;
@@ -103,7 +109,7 @@
 .cal-chips{display:flex;flex-wrap:wrap;gap:2px;margin-top:auto;}
 .cal-chip{font-size:9px;font-weight:700;line-height:1;padding:2px 4px;
   background:#00ff88;color:#04121a;}
-.cal-chip.pend{background:transparent;color:#00ff88;outline:1px dashed #00ff88;outline-offset:-1px;}
+.cal-chip.pend{background:transparent;color:#ff9f43;outline:1px dashed #ff9f43;outline-offset:-1px;}
 `;
 
   function inyectarCss() {
@@ -225,6 +231,7 @@
     sumarDias: sumarDias,
     diaSemana: diaSemana,
     periodoDe: periodoDe,
+    primeraFechaPermitida: primeraFechaPermitida,
     limitesPeriodo: limitesPeriodo,
     costoDia: costoDia,
     formatoDias: formatoDias,

@@ -339,10 +339,20 @@ create table if not exists public.feriados (
 -- A diferencia de insumos/actividad/visitas, aca trabajador_id es OBLIGATORIO:
 -- el trabajador confirma con su codigo, y una vacacion sin dueño no existe.
 --
--- 15 dias habiles por periodo; el periodo arranca el 2 de octubre. Esas reglas
--- las aplica la Edge Function 'vacaciones' (reglas.ts), que es la unica via de
--- escritura del kiosko. 'total' es lo que se descuenta del saldo, con medio
--- dia por cada feriado de medio dia.
+-- 15 dias habiles por AÑO CALENDARIO (el saldo se reinicia el 1 de enero). Esas
+-- reglas las aplica la Edge Function 'vacaciones' (reglas.ts), que es la unica
+-- via de escritura del kiosko. 'total' son los dias habiles de la solicitud,
+-- con medio dia por cada feriado de medio dia; en 'vacaciones' es lo que se
+-- descuenta del saldo, en 'falta_justificada' solo se guarda (no descuenta).
+--
+-- NOTA DE ORIGEN (2026-12-02). POR QUE: el operador cambio el periodo a año
+-- calendario y pidio la 'falta justificada' (IGSS o enfermedad). CUANDO:
+-- 2026-12-02. COMO: las columnas tipo y causa se agregan DESPUES del create
+-- table con 'add column if not exists' y sus checks con guarda, para que este
+-- archivo corra igual sobre una base sin la tabla y sobre una que ya la tiene
+-- sin esas columnas. 'motivo' NO es la causa: es el motivo del rechazo o la
+-- anulacion. La causa es dato de salud: solo admins (RLS) la leen, y la Edge
+-- Function nunca la devuelve por el endpoint publico.
 -- ----------------------------------------------------------------------------
 
 create table if not exists public.solicitudes_vacaciones (
@@ -365,6 +375,36 @@ create table if not exists public.solicitudes_vacaciones (
   motivo        text,
   constraint dias_no_vacio check (coalesce(array_length(dias, 1), 0) between 1 and 60)
 );
+
+alter table public.solicitudes_vacaciones
+  add column if not exists tipo  text not null default 'vacaciones',
+  add column if not exists causa text;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint
+                  where conrelid = 'public.solicitudes_vacaciones'::regclass
+                    and conname = 'solicitudes_vacaciones_tipo_check') then
+    alter table public.solicitudes_vacaciones
+      add constraint solicitudes_vacaciones_tipo_check
+      check (tipo in ('vacaciones','falta_justificada'));
+  end if;
+  if not exists (select 1 from pg_constraint
+                  where conrelid = 'public.solicitudes_vacaciones'::regclass
+                    and conname = 'solicitudes_vacaciones_causa_check') then
+    alter table public.solicitudes_vacaciones
+      add constraint solicitudes_vacaciones_causa_check
+      check (causa in ('igss','enfermedad'));
+  end if;
+  -- causa no nula si y solo si es falta justificada
+  if not exists (select 1 from pg_constraint
+                  where conrelid = 'public.solicitudes_vacaciones'::regclass
+                    and conname = 'causa_solo_en_falta') then
+    alter table public.solicitudes_vacaciones
+      add constraint causa_solo_en_falta
+      check ((tipo = 'falta_justificada') = (causa is not null));
+  end if;
+end $$;
 
 create index if not exists solicitudes_vacaciones_estado_idx
   on public.solicitudes_vacaciones (estado, creado_en desc);

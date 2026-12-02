@@ -661,6 +661,36 @@ en Guatemala) y registros con nulos o actividades desconocidas.
 **Son dos archivos al desplegar.** Si redesplegas solo `index.ts`, la funcion
 queda sin `resumen.ts` y deja de responder.
 
+## Edge Function `vacaciones` y reglas de vacaciones
+
+> Nota de origen (2026-12-02). POR QUE: el operador fijó las reglas definitivas del
+> módulo (año calendario, retroactivos, falta justificada). CUANDO: 2026-12-02.
+> COMO: `reglas.ts` manda; `public/calendario.js` guarda una copia chica sólo para dibujar.
+
+- **Saldo:** 15 días hábiles de vacaciones por trabajador por **año calendario**
+  (periodo 2026 = 2026-01-01..2026-12-31, etiqueta «2026»); se reinicia el 1 de enero.
+  Una solicitud que cruza el 1 de enero descuenta de cada año por separado.
+- **Días:** sólo lunes a viernes; feriado entero no cuenta, feriado de medio día vale 0,5.
+- **Retroactivos:** se aceptan desde el 1 de enero del año anterior al actual
+  (`primeraFechaPermitida`, interpretación de la cabeza); hacia adelante, 400 días. Misma
+  ruta: nace pendiente y la aprueba el admin.
+- **Falta justificada** (`tipo = 'falta_justificada'`, `causa` obligatoria `igss` | `enfermedad`):
+  mismo flujo y mismas fechas, **no descuenta del saldo**. `total` guarda sus días hábiles
+  (medio día incluido) sólo como registro. Un día no puede estar a la vez en vacaciones y en
+  falta (pendiente o aprobada) del mismo trabajador.
+- **Datos:** `solicitudes_vacaciones.tipo` y `.causa` (checks en `supabase/instalacion.sql`,
+  idempotente). `motivo` es el del rechazo/anulación, no la causa.
+- **Privacidad:** la causa es dato de salud. El endpoint público **nunca** devuelve tipo ni
+  causa: el GET sólo da `{fecha, iniciales, estado}` de pendientes y aprobadas. Tipo y
+  causa se ven sólo en `admin.html` (RLS de admins). Validación con lista cerrada en el servidor.
+- **Calendario:** sólo cambia el color por estado: pendiente (naranja punteado) y aprobada
+  (verde lleno), con leyenda; no se distingue el tipo.
+- **API:** `POST { codigo, dias, notas?, tipo?, causa? }` →
+  `200 { ok, id, nombre, tipo, dias, total, saldos }`; `GET` →
+  `{ ok, hoy, desde, hasta, dias_por_periodo, periodo, feriados, vacaciones: [{fecha, iniciales, estado}] }`.
+- Prueba: `node supabase/functions/vacaciones/reglas.prueba.mjs`. Para desplegar hay que
+  aplicar antes `supabase/instalacion.sql` (columnas `tipo`/`causa`).
+
 ## Detalles del kiosko
 
 - El mapa se dibuja con `construirMapa(contenedor, alTocar)`. Sin `alTocar`
