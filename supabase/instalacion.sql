@@ -464,7 +464,15 @@ revoke all on public.incidencias            from anon;
 
 
 -- ----------------------------------------------------------------------------
--- Feriados de Guatemala del periodo 2026–2027 (Codigo de Trabajo art. 127).
+-- Feriados de Guatemala de 2025, 2026 y 2027 (Codigo de Trabajo art. 127).
+--
+-- NOTA DE ORIGEN (2026-12-02). POR QUE: ahora se aceptan fechas retroactivas
+-- desde el 1 de enero del año anterior y el tope hacia adelante es el 31 de
+-- diciembre del año siguiente; sin los feriados de ese rango, un feriado se
+-- contaria como dia habil. CUANDO: 2026-12-02. COMO: se cargan 2025, 2026 y
+-- 2027 completos; Semana Santa sale del calculo de la Pascua y los dias de la
+-- semana se verificaron con node. 30 de junio y 20 de octubre siguen el mismo
+-- criterio de traslado que ya traia la carga de 2027.
 --
 -- El 30 de junio y el 20 de octubre se trasladan a lunes (Decreto 19-2018):
 -- martes o miercoles al lunes anterior; jueves a domingo al lunes siguiente.
@@ -475,6 +483,26 @@ revoke all on public.incidencias            from anon;
 -- ----------------------------------------------------------------------------
 
 insert into public.feriados (fecha, nombre, medio_dia) values
+  ('2025-01-01', 'Año Nuevo', false),
+  ('2025-04-17', 'Jueves Santo', false),
+  ('2025-04-18', 'Viernes Santo', false),
+  ('2025-04-19', 'Sábado Santo', false),
+  ('2025-05-01', 'Día del Trabajo', false),
+  ('2025-06-30', 'Día del Ejército', false),
+  ('2025-09-15', 'Día de la Independencia', false),
+  ('2025-10-20', 'Día de la Revolución', false),
+  ('2025-11-01', 'Día de Todos los Santos', false),
+  ('2025-12-24', 'Nochebuena (medio día)', true),
+  ('2025-12-25', 'Navidad', false),
+  ('2025-12-31', 'Fin de año (medio día)', true),
+  ('2026-01-01', 'Año Nuevo', false),
+  ('2026-04-02', 'Jueves Santo', false),
+  ('2026-04-03', 'Viernes Santo', false),
+  ('2026-04-04', 'Sábado Santo', false),
+  ('2026-05-01', 'Día del Trabajo', false),
+  ('2026-06-29', 'Día del Ejército (trasladado del 30 de junio)', false),
+  ('2026-09-15', 'Día de la Independencia', false),
+  ('2026-10-19', 'Día de la Revolución (trasladado del 20 de octubre)', false),
   ('2026-11-01', 'Día de Todos los Santos', false),
   ('2026-12-24', 'Nochebuena (medio día)', true),
   ('2026-12-25', 'Navidad', false),

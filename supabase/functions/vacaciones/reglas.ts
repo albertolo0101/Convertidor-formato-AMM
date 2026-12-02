@@ -29,9 +29,6 @@
 // cerrada porque el endpoint es publico.
 
 export const DIAS_POR_PERIODO = 15;
-// Hasta cuantos dias adelante se puede pedir. Alcanza para planificar el
-// periodo siguiente entero sin aceptar fechas absurdas por el endpoint publico.
-export const MAX_DIAS_ADELANTE = 400;
 // Tope por solicitud: dos periodos completos de dias habiles, con margen.
 export const MAX_DIAS_SOLICITUD = 30;
 
@@ -47,6 +44,13 @@ export type Causa = typeof CAUSAS[number];
  * control del año pasado y no deja inventar historia de hace años por el
  * endpoint publico. Para cambiarlo, es lo unico que hay que tocar.
  */
+export function ultimaFechaPermitida(hoy: string): string {
+  // 2026-12-02: tope hacia adelante = 31 de diciembre del año siguiente (antes
+  // hoy+400 dias). Alcanza para planificar el año siguiente entero y coincide
+  // con hasta donde hay feriados cargados en instalacion.sql.
+  return `${Number(hoy.slice(0, 4)) + 1}-12-31`;
+}
+
 export function primeraFechaPermitida(hoy: string): string {
   return `${Number(hoy.slice(0, 4)) - 1}-01-01`;
 }
@@ -178,7 +182,7 @@ export function validarSolicitud(args: {
   }
 
   const dias = [...new Set(args.dias as string[])].sort();
-  const limite = sumarDias(hoy, MAX_DIAS_ADELANTE);
+  const limite = ultimaFechaPermitida(hoy);
   const primera = primeraFechaPermitida(hoy);
 
   for (const f of dias) {

@@ -1320,7 +1320,9 @@ async function leerFeriadosAdm() {
   const hoy = CALENDARIO.hoyGT();
   const { data, error } = await db.from('feriados')
     .select('fecha, nombre, medio_dia, actualizado_en, actualizado_por')
-    .gte('fecha', CALENDARIO.sumarDias(hoy, -400))
+    // 2026-12-02: desde donde se aceptan fechas retroactivas, para poder ver y
+    // corregir un feriado del año anterior.
+    .gte('fecha', CALENDARIO.primeraFechaPermitida(hoy))
     .lte('fecha', CALENDARIO.sumarDias(hoy, 800))
     .order('fecha');
   if (error) throw error;
@@ -1344,7 +1346,12 @@ async function cargarVacaciones() {
   try {
     [t, s] = await Promise.all([
       db.from('trabajadores').select('id, nombre, activo').order('nombre'),
-      db.from('solicitudes_vacaciones').select('*').order('creado_en', { ascending: false }).limit(500),
+      // 2026-12-02: se acota por lo que se muestra (año anterior, actual y siguiente)
+      // y no por un limit global que cortaba saldos. Una solicitud se crea a lo sumo
+      // ~2 años antes de su fecha, de ahi el -731 sobre el limite inferior.
+      db.from('solicitudes_vacaciones').select('*')
+        .gte('creado_en', CALENDARIO.sumarDias(CALENDARIO.primeraFechaPermitida(CALENDARIO.hoyGT()), -731) + 'T00:00:00Z')
+        .order('creado_en', { ascending: false }).limit(5000),
       leerFeriadosAdm(),
     ]);
   } catch (e) {
@@ -1386,6 +1393,14 @@ function pintarVacaciones() {
     const pend = sumar('pendiente', periodo);
     const libres = Math.max(0, TOPE - aprob - pend);
     const prox = sumar('aprobada', periodo + 1) + sumar('pendiente', periodo + 1);
+    // Año anterior (retroactivos): se muestra sólo si tiene días.
+    const aprobAnt = sumar('aprobada', periodo - 1);
+    const pendAnt = sumar('pendiente', periodo - 1);
+    const antes = (aprobAnt + pendAnt)
+      ? '<br>Período ' + (periodo - 1) + ' · aprobados <b>' + CALENDARIO.formatoDias(aprobAnt) +
+        '</b> · pendientes <b>' + CALENDARIO.formatoDias(pendAnt) + '</b> · disponibles <b>' +
+        CALENDARIO.formatoDias(Math.max(0, TOPE - aprobAnt - pendAnt)) + '</b> de ' + TOPE
+      : '';
     return '<div class="saldo">' +
       '<div class="saldo-nombre">' + esc(t.nombre) + '<span>' + esc(vacIniciales[t.id]) + '</span></div>' +
       '<div class="saldo-barra">' +
@@ -1395,6 +1410,7 @@ function pintarVacaciones() {
       '<div class="saldo-txt">Período ' + esc(lim.etiqueta) + ' · aprobados <b>' + CALENDARIO.formatoDias(aprob) +
         '</b> · pendientes <b>' + CALENDARIO.formatoDias(pend) + '</b> · disponibles <b>' +
         CALENDARIO.formatoDias(libres) + '</b> de ' + TOPE +
+        antes +
         (prox ? '<br>Período siguiente: ' + dias(prox) + ' pedidos' : '') + '</div>' +
       '</div>';
   }).join('');
@@ -1582,12 +1598,15 @@ async function cargarIncidencias() {
 
 async function marcarIncidenciaAtendida(id) {
   const { data: { session } } = await db.auth.getSession();
-  const { error } = await db.from('incidencias').update({
+  const { data, error } = await db.from('incidencias').update({
     estado: 'atendida',
     atendida_en: new Date().toISOString(),
     atendida_por: session ? session.user.email : null,
-  }).eq('id', id);
+  }).eq('id', id)
+    .eq('estado', 'pendiente')   // 2026-12-02: no pisar lo que otro admin ya resolvio
+    .select('id');
   if (error) { alert('No se pudo marcar como atendida: ' + error.message); return; }
+  if (!data || !data.length) alert('La incidencia ya había cambiado de estado. Se vuelve a cargar.');
   cargarIncidencias();
 }
 
@@ -1690,11 +1709,12 @@ async function borrarFeriado(fechaLista) {
 function pintarListaFeriados() {
   const cont = document.getElementById('lista-feriados');
   const hoy = CALENDARIO.hoyGT();
-  // Del periodo actual en adelante: lo viejo ya no cambia nada.
-  const desde = CALENDARIO.limitesPeriodo(CALENDARIO.periodoDe(hoy)).inicio;
+  // Desde el 1 de enero del año anterior: ahi llegan las fechas retroactivas y
+  // un feriado de ese año todavia cambia el costo de una solicitud.
+  const desde = CALENDARIO.primeraFechaPermitida(hoy);
   const lista = ferLista.filter(f => f.fecha >= desde);
   if (!lista.length) {
-    cont.innerHTML = '<div class="vacio">No hay feriados cargados del período actual en adelante.</div>';
+    cont.innerHTML = '<div class="vacio">No hay feriados cargados del año anterior en adelante.</div>';
     return;
   }
   const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];

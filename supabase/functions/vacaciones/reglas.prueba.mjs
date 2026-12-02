@@ -7,9 +7,12 @@
 // Node 22 le quita los tipos a reglas.ts al importarlo: se prueba el mismo
 // archivo que se despliega.
 
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import {
   periodoDe, limitesPeriodo, costoDia, diaSemana, esFecha, validarSolicitud,
   usadosPorPeriodo, asignarIniciales, DIAS_POR_PERIODO, primeraFechaPermitida,
+  ultimaFechaPermitida, sumarDias,
 } from './reglas.ts';
 
 let fallos = 0;
@@ -136,6 +139,39 @@ comparar('nombre y apellido si chocan',
 comparar('primer nombre si chocan las dos',
   asignarIniciales([{ id: 'a', nombre: 'Ana Paz' }, { id: 'b', nombre: 'Ana Perez' }]),
   { a: 'Ana', b: 'Ana' });
+
+console.log('\ntope hacia adelante');
+comparar('ultima fecha permitida', ultimaFechaPermitida('2026-11-09'), '2027-12-31');
+comparar('el 31 de dic del año siguiente entra', 'error' in validar(['2027-12-30']), false);
+comparar('el 1 de enero siguiente no entra', 'error' in validar(['2028-01-03']), true);
+
+// Copia de calendario.js (la del navegador) contra reglas.ts, que manda.
+// Se carga el archivo en un contexto de vm con un `window` falso: al cargarse
+// solo define funciones, no toca el DOM. NOTA DE ORIGEN (2026-12-02): POR QUE,
+// las copias ya se habian desfasado una vez con el cambio de periodo; COMO,
+// se comparan en un barrido de fechas (incluye 1 de enero, 31 de diciembre,
+// fines de semana y feriados).
+console.log('\ncopia de calendario.js');
+{
+  const codigo = readFileSync(new URL('../../../public/calendario.js', import.meta.url), 'utf8');
+  const ventana = {};
+  vm.runInNewContext(codigo, { window: ventana, Intl, Date, document: {} });
+  const CAL = ventana.CALENDARIO;
+  const objFeriados = Object.fromEntries(FERIADOS);
+  let distintas = [];
+  for (let f = '2024-12-25'; f <= '2028-01-05'; f = sumarDias(f, 1)) {
+    const mio = [periodoDe(f), costoDia(f, FERIADOS), diaSemana(f)];
+    const cal = [CAL.periodoDe(f), CAL.costoDia(f, objFeriados), CAL.diaSemana(f)];
+    if (JSON.stringify(mio) !== JSON.stringify(cal)) distintas.push(f);
+  }
+  comparar('periodoDe, costoDia y diaSemana coinciden todos los dias', distintas, []);
+  comparar('limitesPeriodo', CAL.limitesPeriodo(2026), limitesPeriodo(2026));
+  comparar('primeraFechaPermitida', ['2026-01-01', '2026-12-31'].map(CAL.primeraFechaPermitida),
+    ['2026-01-01', '2026-12-31'].map(primeraFechaPermitida));
+  comparar('ultimaFechaPermitida', ['2026-01-01', '2026-12-31'].map(CAL.ultimaFechaPermitida),
+    ['2026-01-01', '2026-12-31'].map(ultimaFechaPermitida));
+  comparar('DIAS_POR_PERIODO', CAL.DIAS_POR_PERIODO, DIAS_POR_PERIODO);
+}
 
 console.log(fallos ? '\n' + fallos + ' FALLAS\n' : '\nTodo bien.\n');
 process.exit(fallos ? 1 : 0);

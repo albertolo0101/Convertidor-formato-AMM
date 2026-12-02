@@ -672,7 +672,9 @@ queda sin `resumen.ts` y deja de responder.
   Una solicitud que cruza el 1 de enero descuenta de cada año por separado.
 - **Días:** sólo lunes a viernes; feriado entero no cuenta, feriado de medio día vale 0,5.
 - **Retroactivos:** se aceptan desde el 1 de enero del año anterior al actual
-  (`primeraFechaPermitida`, interpretación de la cabeza); hacia adelante, 400 días. Misma
+  (`primeraFechaPermitida`, interpretación de la cabeza); hacia adelante, hasta el 31 de
+  diciembre del año siguiente (`ultimaFechaPermitida`; no hay feriados cargados más allá,
+  así que `instalacion.sql` carga 2025-2027 y hay que cargar más al acercarse 2028). Misma
   ruta: nace pendiente y la aprueba el admin.
 - **Falta justificada** (`tipo = 'falta_justificada'`, `causa` obligatoria `igss` | `enfermedad`):
   mismo flujo y mismas fechas, **no descuenta del saldo**. `total` guarda sus días hábiles
@@ -686,7 +688,7 @@ queda sin `resumen.ts` y deja de responder.
 - **Calendario:** sólo cambia el color por estado: pendiente (naranja punteado) y aprobada
   (verde lleno), con leyenda; no se distingue el tipo.
 - **API:** `POST { codigo, dias, notas?, tipo?, causa? }` →
-  `200 { ok, id, nombre, tipo, dias, total, saldos }`; `GET` →
+  `200 { ok, nombre, dias, total, saldos }`; `GET` →
   `{ ok, hoy, desde, hasta, dias_por_periodo, periodo, feriados, vacaciones: [{fecha, iniciales, estado}] }`.
 - Prueba: `node supabase/functions/vacaciones/reglas.prueba.mjs`. Para desplegar hay que
   aplicar antes `supabase/instalacion.sql` (columnas `tipo`/`causa`).

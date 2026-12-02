@@ -22,8 +22,8 @@
 //      `marcar` (misma tabla intentos_fallidos, misma IP): sin eso seria una
 //      segunda puerta para adivinar codigos.
 //
-//  -> 200 { ok, id, nombre, tipo, dias, total, saldos: [{ etiqueta, pedidos, usados, disponibles }] }
-//         (saldos va vacio en una falta justificada; la causa nunca se devuelve)
+//  -> 200 { ok, nombre, dias, total, saldos: [{ etiqueta, pedidos, usados, disponibles }] }
+//         (saldos va vacio en una falta justificada; no devuelve ni id, ni tipo, ni causa)
 //  -> 400 { ok: false, error }   solicitud invalida (el mensaje se muestra tal cual)
 //  -> 401 { ok: false, error }   codigo no reconocido
 //  -> 429 { ok: false, error }   demasiados intentos
@@ -41,8 +41,8 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
-  asignarIniciales, DIAS_POR_PERIODO, type Feriado, limitesPeriodo, MAX_DIAS_ADELANTE,
-  periodoDe, primeraFechaPermitida, sumarDias, usadosPorPeriodo, validarSolicitud,
+  asignarIniciales, DIAS_POR_PERIODO, type Feriado, limitesPeriodo, periodoDe, primeraFechaPermitida,
+  sumarDias, ultimaFechaPermitida, usadosPorPeriodo, validarSolicitud,
 } from "./reglas.ts";
 
 const TZ = "America/Guatemala";
@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET") {
     // Hacia atras: hasta donde se aceptan solicitudes retroactivas.
     const desde = primeraFechaPermitida(hoy);
-    const hasta = sumarDias(hoy, MAX_DIAS_ADELANTE);
+    const hasta = ultimaFechaPermitida(hoy);
 
     let feriados: Feriado[];
     try {
@@ -124,12 +124,12 @@ Deno.serve(async (req: Request) => {
     // PENDIENTES y APROBADAS (el calendario las pinta con distinto color). Una
     // rechazada o anulada no le importa a nadie mas que al que la pidio. Se
     // selecciona solo trabajador, dias y estado: tipo y causa no salen de aca.
-    // Una solicitud se crea a lo sumo MAX_DIAS_ADELANTE dias antes de su fecha.
+    // Una solicitud se crea a lo sumo ~2 años antes de su fecha (tope: 31 dic del año siguiente).
     const { data: abiertas, error } = await db
       .from("solicitudes_vacaciones")
       .select("trabajador_id, dias, estado")
       .in("estado", ["pendiente", "aprobada"])
-      .gte("creado_en", `${sumarDias(desde, -(MAX_DIAS_ADELANTE + 1))}T00:00:00Z`);
+      .gte("creado_en", `${sumarDias(desde, -731)}T00:00:00Z`);
     if (error) return json({ ok: false, error: "No se pudo leer el calendario" }, 500);
 
     const { data: trabajadores } = await db.from("trabajadores").select("id, nombre");
@@ -223,7 +223,7 @@ Deno.serve(async (req: Request) => {
 
   let feriados: Feriado[];
   try {
-    feriados = await leerFeriados(db, primera, sumarDias(hoy, MAX_DIAS_ADELANTE + 366));
+    feriados = await leerFeriados(db, primera, ultimaFechaPermitida(hoy));
   } catch {
     return json({ ok: false, error: "No se pudo leer el calendario" }, 500);
   }
@@ -242,7 +242,7 @@ Deno.serve(async (req: Request) => {
 
   const notas = typeof body.notas === "string" ? body.notas.trim().slice(0, MAX_NOTAS) : "";
 
-  const { data, error } = await db
+  const { error } = await db
     .from("solicitudes_vacaciones")
     .insert({
       trabajador_id: trabajador.id,
@@ -251,9 +251,7 @@ Deno.serve(async (req: Request) => {
       dias: r.dias,
       total: r.total,
       notas: notas || null,
-    })
-    .select("id")
-    .single();
+    });  // el id no se devuelve: el kiosko no lo usa
 
   if (error) return json({ ok: false, error: "No se pudo guardar la solicitud" }, 500);
 
@@ -265,9 +263,7 @@ Deno.serve(async (req: Request) => {
 
   return json({
     ok: true,
-    id: data.id,
     nombre: trabajador.nombre,
-    tipo: r.tipo,
     dias: r.dias.length,
     total: r.total,
     saldos: r.saldos.map(({ etiqueta, pedidos, usados, disponibles }) =>

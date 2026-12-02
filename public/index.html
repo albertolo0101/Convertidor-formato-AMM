@@ -1490,7 +1490,7 @@ let vacCodigo = '';
 let vacCal = null;
 
 function vacHasta() {
-  return (vacDatos && vacDatos.hasta) || CALENDARIO.sumarDias(CALENDARIO.hoyGT(), 400);
+  return (vacDatos && vacDatos.hasta) || CALENDARIO.ultimaFechaPermitida(CALENDARIO.hoyGT());
 }
 
 // Primer dia que se acepta (retroactivo). Lo decide el servidor; el GET lo trae.
@@ -1764,7 +1764,7 @@ async function enviarIncidencia() {
   mostrar('p-enviando');
   const r = await enviarRegistro({
     tipo: 'incidencia', fecha_desde: desde, fecha_hasta: hasta || null, detalles: detalles,
-  });
+  }, volverAIncidencia);
   if (r.ok) {
     mostrarOk('Incidencia reportada',
       CALENDARIO.corta(desde) + (hasta && hasta !== desde ? ' al ' + CALENDARIO.corta(hasta) : ''));
@@ -1772,7 +1772,10 @@ async function enviarIncidencia() {
 }
 
 /* ---------- Envio comun ---------- */
-async function enviarRegistro(cuerpo) {
+// 2026-12-02 (POR QUE: un 400 de la incidencia mandaba a la pantalla principal y
+// se perdia el texto; COMO: `volver` opcional, que se pasa a mostrarError para
+// regresar al formulario sin borrar lo escrito).
+async function enviarRegistro(cuerpo, volver) {
   let datos;
   try {
     const resp = await fetch(REGISTRAR_URL, {
@@ -1793,7 +1796,7 @@ async function enviarRegistro(cuerpo) {
   enviando = false;
 
   if (!datos.ok) {
-    mostrarError(datos.error || 'No se pudo guardar', 'Revisá los datos e intentá de nuevo.');
+    mostrarError(datos.error || 'No se pudo guardar', 'Revisá los datos e intentá de nuevo.', volver);
     return { ok: false };
   }
 

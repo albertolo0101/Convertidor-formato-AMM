@@ -54,6 +54,9 @@
   // Desde cuando se aceptan fechas retroactivas: 1 de enero del año anterior.
   // Misma regla que primeraFechaPermitida de reglas.ts.
   function primeraFechaPermitida(hoy) { return (Number(hoy.slice(0, 4)) - 1) + '-01-01'; }
+  // Hasta cuando se puede pedir: 31 de diciembre del año siguiente (2026-12-02;
+  // antes hoy+400 dias). Misma regla que ultimaFechaPermitida de reglas.ts.
+  function ultimaFechaPermitida(hoy) { return (Number(hoy.slice(0, 4)) + 1) + '-12-31'; }
   /** 1 dia habil · 0.5 feriado de medio dia · 0 fin de semana o feriado. */
   function costoDia(f, feriados) {
     if (diaSemana(f) >= 5) return 0;
@@ -232,6 +235,7 @@
     diaSemana: diaSemana,
     periodoDe: periodoDe,
     primeraFechaPermitida: primeraFechaPermitida,
+    ultimaFechaPermitida: ultimaFechaPermitida,
     limitesPeriodo: limitesPeriodo,
     costoDia: costoDia,
     formatoDias: formatoDias,
