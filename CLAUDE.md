@@ -548,6 +548,17 @@ instalaciones previas: la obligatoriedad la impone la Edge Function.
 
 # Entornos
 
+> **La base de pruebas ya NO se usa (operador, 2026-12-02).** El proyecto
+> `uimftupnexooyxkegyqy` («gravitas-pruebas») esta caido y debe quedarse asi:
+> la unica base viva es la de produccion. POR QUE se anota: el 2026-12-02 se
+> intento probar el modulo de vacaciones contra pruebas, su base no respondio y
+> el operador aclaro que ya no se utiliza. COMO queda: lo de abajo sobre
+> «Pruebas» es historico. `public/backend.js` sigue mandando localhost y
+> previews a ese proyecto a proposito (el error seguro es NO escribir en la
+> base de nomina), asi que en local las pantallas cargan pero sus llamadas
+> fallan. Los cambios se promueven directo a produccion en el orden de
+> «Orden para promover cambios», y lo que se pruebe ahi se limpia.
+
 | | Produccion | Pruebas |
 |---|---|---|
 | Proyecto Supabase | `rshrbxqflzyqkmaywcwv` | `uimftupnexooyxkegyqy` |
